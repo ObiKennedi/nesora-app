@@ -86,6 +86,12 @@ export type AdvanceResult =
   | { state: "insufficient"; balanceMicroMb: string; maxPaidSec: number }
   | { state: "ended" };
 
+export type BuyResult =
+  | { state: "ok"; balanceMicroMb: string; source: PlaybackSource }
+  | { state: "insufficient"; balanceMicroMb: string; requiredMicroMb: string }
+  | { state: "unavailable" }
+  | { state: "error"; message?: string };
+
 export type WatchVideo = FeedVideo & {
   description: string | null;
   likeCount: number;
@@ -106,6 +112,7 @@ export type WatchResponse = {
     freePreviewSec: number;
     ratePerMinLabel: string;
     pricePerHourLabel: string;
+    fullCostLabel?: string;
   };
   storage: { balanceMicroMb: string; label: string };
 };

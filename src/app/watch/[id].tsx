@@ -38,6 +38,7 @@ export default function WatchScreen() {
           freeSec={watch.data.pricing.freePreviewSec}
           ratePerMinLabel={watch.data.pricing.ratePerMinLabel}
           pricePerHourLabel={watch.data.pricing.pricePerHourLabel}
+          fullCostLabel={watch.data.pricing.fullCostLabel}
           initialBalanceMicroMb={watch.data.storage.balanceMicroMb}
         />
       ) : (
