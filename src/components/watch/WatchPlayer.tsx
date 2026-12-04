@@ -1,10 +1,10 @@
 // File: nesora-app/src/components/watch/WatchPlayer.tsx
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Platform, Pressable, StyleSheet, Text, ToastAndroid, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View } from "react-native";
 import { Image } from "expo-image";
 import { useEventListener } from "expo";
-import { useVideoPlayer, VideoView } from "expo-video";
-import { Check, HardDrive, Play, RotateCcw, RotateCw, Settings } from "lucide-react-native";
+import { isPictureInPictureSupported, useVideoPlayer, VideoView } from "expo-video";
+import { Check, HardDrive, PictureInPicture2, Play, RotateCcw, RotateCw, Settings } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import Button from "@/components/ui/Button";
 import { api } from "@/lib/api";
@@ -13,14 +13,64 @@ import { openOnWeb } from "@/lib/handoff";
 import { publicStream, signedStream } from "@/lib/mux";
 import type { AdvanceResult, BuyResult, ConsentResult, HeartbeatResult, Me, PlaybackSource, StartResult } from "@/lib/types";
 
-export type QualityOption = "auto" | "1080p" | "720p" | "360p";
+export type QualityOption = "auto" | "2160p" | "1440p" | "1080p" | "720p" | "480p" | "360p";
+
+type ConcreteQuality = Exclude<QualityOption, "auto">;
+
+const ALL_QUALITY_TIERS: ConcreteQuality[] = ["2160p", "1440p", "1080p", "720p", "480p", "360p"];
+
+const QUALITY_DIMENSIONS: Record<ConcreteQuality, { width: number; height: number }> = {
+  "2160p": { width: 3840, height: 2160 },
+  "1440p": { width: 2560, height: 1440 },
+  "1080p": { width: 1920, height: 1080 },
+  "720p": { width: 1280, height: 720 },
+  "480p": { width: 854, height: 480 },
+  "360p": { width: 640, height: 360 },
+};
 
 const QUALITY_LABELS: Record<QualityOption, string> = {
   auto: "Auto (Recommended)",
+  "2160p": "2160p (4K UHD)",
+  "1440p": "1440p (2K QHD)",
   "1080p": "1080p (Full HD)",
   "720p": "720p (HD)",
+  "480p": "480p (SD)",
   "360p": "360p (Data Saver)",
 };
+
+const SHORT_QUALITY_LABEL: Record<QualityOption, string> = {
+  auto: "Auto",
+  "2160p": "4K",
+  "1440p": "2K",
+  "1080p": "1080p",
+  "720p": "720p",
+  "480p": "480p",
+  "360p": "360p",
+};
+
+const QUALITY_SUBTITLES: Record<QualityOption, string> = {
+  auto: "Automatically adapts to your network",
+  "2160p": "Ultra HD 4K clarity, highest data usage",
+  "1440p": "Quad HD 2K clarity, high data usage",
+  "1080p": "Crisp Full HD picture",
+  "720p": "High definition, balanced data",
+  "480p": "Standard definition, lighter data",
+  "360p": "Saves mobile data and storage",
+};
+
+function tierForSize(size?: { width?: number; height?: number } | null): ConcreteQuality | null {
+  if (!size) return null;
+  const w = size.width ?? 0;
+  const h = size.height ?? 0;
+  const res = w && h ? Math.min(w, h) : h || w;
+  if (!res) return null;
+  if (res >= 1800) return "2160p";
+  if (res >= 1200) return "1440p";
+  if (res >= 900) return "1080p";
+  if (res >= 600) return "720p";
+  if (res >= 420) return "480p";
+  return "360p";
+}
 
 // The same flow as the website player (component/watch/WatchPlayer.tsx):
 //   tap Play → free minute (or the trailer) → "Continue watching?" → Yes →
@@ -64,6 +114,8 @@ export default function WatchPlayer(props: Props) {
   const [isBuying, setIsBuying] = useState(false);
   const [resumeAt, setResumeAt] = useState<number | null>(resumePositions.get(videoId) ?? null);
   const [quality, setQuality] = useState<QualityOption>("auto");
+  const [availableQualities, setAvailableQualities] = useState<QualityOption[]>(["auto", "2160p", "1440p", "1080p", "720p", "480p", "360p"]);
+  const [activeTier, setActiveTier] = useState<ConcreteQuality | null>(null);
   const [qualitySheetOpen, setQualitySheetOpen] = useState(false);
 
   const [seekBadge, setSeekBadge] = useState<null | { dir: "rewind" | "forward"; seconds: number }>(null);
@@ -73,6 +125,8 @@ export default function WatchPlayer(props: Props) {
   const stageRef = useRef<Stage>("idle");
   const videoViewRef = useRef<VideoView>(null);
   const isFullscreen = useRef(false);
+  const isPip = useRef(false);
+  const pipSupported = isPictureInPictureSupported();
   const balanceRef = useRef(props.initialBalanceMicroMb);
   const sessionId = useRef<string | null>(null);
   const mode = useRef<"FIRST_MINUTE" | "TRAILER" | null>(null);
@@ -90,6 +144,13 @@ export default function WatchPlayer(props: Props) {
   const exitFullscreen = useCallback(() => {
     try {
       videoViewRef.current?.exitFullscreen();
+    } catch {
+      // ignore
+    }
+    try {
+      if (isPip.current) {
+        videoViewRef.current?.stopPictureInPicture();
+      }
     } catch {
       // ignore
     }
@@ -233,16 +294,17 @@ export default function WatchPlayer(props: Props) {
   useEffect(() => endSession, [endSession]);
 
   const applyQuality = useCallback(
-    (targetQuality: QualityOption) => {
+    (targetQuality: QualityOption, flushBuffer = false) => {
       try {
         if (targetQuality === "auto") {
           player.maxResolution = null;
-        } else if (targetQuality === "1080p") {
-          player.maxResolution = { width: 1920, height: 1080 };
-        } else if (targetQuality === "720p") {
-          player.maxResolution = { width: 1280, height: 720 };
-        } else if (targetQuality === "360p") {
-          player.maxResolution = { width: 640, height: 360 };
+        } else {
+          player.maxResolution = QUALITY_DIMENSIONS[targetQuality];
+        }
+        // Flush already-buffered segments from the previous resolution so the switch takes effect right away.
+        if (flushBuffer && player.status === "readyToPlay" && player.currentTime > 0) {
+          const pos = player.currentTime;
+          player.currentTime = pos;
         }
       } catch {
         // ignore
@@ -253,15 +315,29 @@ export default function WatchPlayer(props: Props) {
 
   function handleSelectQuality(q: QualityOption) {
     setQuality(q);
-    applyQuality(q);
+    applyQuality(q, true);
+    if (q !== "auto") setActiveTier(q);
     setQualitySheetOpen(false);
-    showStorageWarning(`Quality set to ${q === "auto" ? "Auto" : q}`);
+    showStorageWarning(`Quality set to ${q === "auto" ? "Auto" : QUALITY_LABELS[q]}`);
+  }
+
+  async function handleMinimizePip() {
+    try {
+      player.staysActiveInBackground = true;
+      await videoViewRef.current?.startPictureInPicture();
+    } catch {
+      player.staysActiveInBackground = false;
+      Alert.alert(
+        "Picture-in-Picture",
+        "Picture-in-Picture requires a device with PiP enabled in system settings (and a recent app build).",
+      );
+    }
   }
 
   async function playSource(next: PlaybackSource, at: number) {
     if (next.kind === "video") tokenExpiresAt.current = next.tokenExpiresAt;
-    await player.replaceAsync({ uri: sourceUrl(next) });
-    applyQuality(quality);
+    await player.replaceAsync({ uri: sourceUrl(next), contentType: "hls" });
+    applyQuality(quality, false);
     if (at > 0) player.currentTime = at;
     player.play();
   }
@@ -416,12 +492,32 @@ export default function WatchPlayer(props: Props) {
     }
   });
 
+  useEventListener(player, "sourceLoad", (payload) => {
+    const tracks = payload.availableVideoTracks ?? player.availableVideoTracks ?? [];
+    const found = new Set<ConcreteQuality>();
+    for (const track of tracks) {
+      const tier = tierForSize(track.size);
+      if (tier) found.add(tier);
+    }
+    if (found.size > 0) {
+      const ordered = ALL_QUALITY_TIERS.filter((t) => found.has(t));
+      setAvailableQualities(["auto", ...ordered]);
+    }
+    const currentTier = tierForSize(player.videoTrack?.size);
+    if (currentTier) setActiveTier(currentTier);
+  });
+
+  useEventListener(player, "videoTrackChange", ({ videoTrack }) => {
+    const tier = tierForSize(videoTrack?.size);
+    if (tier) setActiveTier(tier);
+  });
+
   // Never charge in the background; when the app comes back from the website
   // (e.g. after buying storage), pick up automatically.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      // Do not pause playback when transitioning to/from native fullscreen
-      if (isFullscreen.current) return;
+      // Do not pause playback when transitioning to/from native fullscreen or Picture-in-Picture
+      if (isFullscreen.current || isPip.current) return;
       if (state !== "active") {
         player.pause();
         return;
@@ -439,16 +535,16 @@ export default function WatchPlayer(props: Props) {
     if (stage !== "paid") return;
 
     const tick = setInterval(() => {
-      const activeOrFullscreen = AppState.currentState === "active" || isFullscreen.current;
-      if (player.playing && player.status === "readyToPlay" && activeOrFullscreen) {
+      const activeOrOverlay = AppState.currentState === "active" || isFullscreen.current || isPip.current;
+      if (player.playing && player.status === "readyToPlay" && activeOrOverlay) {
         played.current += 1;
       }
     }, 1000);
 
     const beat = setInterval(async () => {
-      const activeOrFullscreen = AppState.currentState === "active" || isFullscreen.current;
+      const activeOrOverlay = AppState.currentState === "active" || isFullscreen.current || isPip.current;
       // CRITICAL: NEVER send heartbeat or count storage when paused, inactive, or zero seconds watched!
-      if (!player.playing || player.status !== "readyToPlay" || !activeOrFullscreen || played.current === 0) {
+      if (!player.playing || player.status !== "readyToPlay" || !activeOrOverlay || played.current === 0) {
         return;
       }
 
@@ -523,8 +619,17 @@ export default function WatchPlayer(props: Props) {
           contentFit="contain"
           nativeControls={controls}
           fullscreenOptions={{ enable: controls }}
-          allowsPictureInPicture={false}
+          allowsPictureInPicture={controls}
+          startsPictureInPictureAutomatically={stage === "paid" || stage === "free"}
           surfaceType="textureView"
+          onPictureInPictureStart={() => {
+            isPip.current = true;
+            player.staysActiveInBackground = true;
+          }}
+          onPictureInPictureStop={() => {
+            isPip.current = false;
+            player.staysActiveInBackground = false;
+          }}
           onFullscreenEnter={() => {
             isFullscreen.current = true;
             if (stageRef.current === "paid") {
@@ -562,16 +667,32 @@ export default function WatchPlayer(props: Props) {
         </View>
       ) : null}
 
-      <Pressable
-        style={styles.qualityBtn}
-        onPress={() => setQualitySheetOpen(true)}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Change video quality"
-      >
-        <Settings size={13} color="#fff" />
-        <Text style={styles.qualityBtnText}>{quality === "auto" ? "Auto" : quality}</Text>
-      </Pressable>
+      <View style={styles.topControls}>
+        {controls && pipSupported ? (
+          <Pressable
+            style={styles.qualityBtn}
+            onPress={handleMinimizePip}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Minimize video (Picture-in-Picture)"
+          >
+            <PictureInPicture2 size={13} color="#fff" />
+            <Text style={styles.qualityBtnText}>Minimize</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          style={styles.qualityBtn}
+          onPress={() => setQualitySheetOpen(true)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Change video quality"
+        >
+          <Settings size={13} color="#fff" />
+          <Text style={styles.qualityBtnText}>
+            {quality === "auto" ? (activeTier ? `Auto · ${SHORT_QUALITY_LABEL[activeTier]}` : "Auto") : SHORT_QUALITY_LABEL[quality]}
+          </Text>
+        </Pressable>
+      </View>
 
       {(stage === "idle" || stage === "loading" || stage === "finished") && (
         <View style={styles.overlay}>
@@ -665,36 +786,35 @@ export default function WatchPlayer(props: Props) {
         </View>
       )}
 
-      {qualitySheetOpen ? (
+      <Modal
+        visible={qualitySheetOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setQualitySheetOpen(false)}
+      >
         <Pressable style={styles.qualityBackdrop} onPress={() => setQualitySheetOpen(false)}>
           <Pressable style={styles.qualitySheet} onPress={(e) => e.stopPropagation()}>
             <Text style={styles.qualitySheetTitle}>Video Quality</Text>
-            {(["auto", "1080p", "720p", "360p"] as QualityOption[]).map((q) => (
-              <Pressable
-                key={q}
-                style={[styles.qualityOption, quality === q && styles.qualityOptionActive]}
-                onPress={() => handleSelectQuality(q)}
-              >
-                <View style={styles.qualityOptionTextGroup}>
-                  <Text style={[styles.qualityOptionTitle, quality === q && styles.qualityOptionTitleActive]}>
-                    {QUALITY_LABELS[q]}
-                  </Text>
-                  <Text style={styles.qualityOptionSub}>
-                    {q === "auto"
-                      ? "Automatically adapts to your network"
-                      : q === "1080p"
-                        ? "Crispest picture, higher data usage"
-                        : q === "720p"
-                          ? "High definition, balanced data"
-                          : "Saves mobile data and storage"}
-                  </Text>
-                </View>
-                {quality === q ? <Check size={18} color="#f59e0b" /> : null}
-              </Pressable>
-            ))}
+            <ScrollView style={styles.qualityScroll} bounces={false}>
+              {availableQualities.map((q) => (
+                <Pressable
+                  key={q}
+                  style={[styles.qualityOption, quality === q && styles.qualityOptionActive]}
+                  onPress={() => handleSelectQuality(q)}
+                >
+                  <View style={styles.qualityOptionTextGroup}>
+                    <Text style={[styles.qualityOptionTitle, quality === q && styles.qualityOptionTitleActive]}>
+                      {q === "auto" && activeTier ? `Auto (${SHORT_QUALITY_LABEL[activeTier]})` : QUALITY_LABELS[q]}
+                    </Text>
+                    <Text style={styles.qualityOptionSub}>{QUALITY_SUBTITLES[q]}</Text>
+                  </View>
+                  {quality === q ? <Check size={18} color="#f59e0b" /> : null}
+                </Pressable>
+              ))}
+            </ScrollView>
           </Pressable>
         </Pressable>
-      ) : null}
+      </Modal>
 
     </View>
   );
@@ -747,10 +867,16 @@ const styles = StyleSheet.create({
   balanceText: { color: "#fff", fontSize: 13, fontWeight: "600" },
   cardActions: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" },
   error: { color: "#fff", textAlign: "center" },
-  qualityBtn: {
+  topControls: {
     position: "absolute",
     top: 10,
     right: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    zIndex: 10,
+  },
+  qualityBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
@@ -760,7 +886,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: "rgba(255, 255, 255, 0.2)",
-    zIndex: 10,
   },
   qualityBtnText: {
     color: "#fff",
@@ -768,22 +893,22 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   qualityBackdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.78)",
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.72)",
     justifyContent: "flex-end",
-    zIndex: 30,
   },
   qualitySheet: {
     backgroundColor: "#18181b",
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    paddingVertical: 14,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingTop: 16,
+    paddingBottom: 28,
     paddingHorizontal: 16,
+    maxHeight: "75%",
     gap: 6,
+  },
+  qualityScroll: {
+    flexGrow: 0,
   },
   qualitySheetTitle: {
     color: "#fff",
