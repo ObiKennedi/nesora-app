@@ -11,6 +11,10 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.nesora.app",
       "supportsTablet": false,
+      "associatedDomains": [
+        "applinks:nesora.org",
+        "applinks:www.nesora.org"
+      ],
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "UIBackgroundModes": [
@@ -26,7 +30,34 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.nesora.app"
+      "package": "com.nesora.app",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "nesora.org", "path": "/" },
+            { "scheme": "https", "host": "www.nesora.org", "path": "/" },
+            { "scheme": "https", "host": "nesora.org", "pathPrefix": "/@" },
+            { "scheme": "https", "host": "www.nesora.org", "pathPrefix": "/@" },
+            { "scheme": "https", "host": "nesora.org", "pathPrefix": "/channel/" },
+            { "scheme": "https", "host": "www.nesora.org", "pathPrefix": "/channel/" },
+            { "scheme": "https", "host": "nesora.org", "pathPrefix": "/watch/" },
+            { "scheme": "https", "host": "www.nesora.org", "pathPrefix": "/watch/" },
+            { "scheme": "https", "host": "nesora.org", "pathPrefix": "/shorts" },
+            { "scheme": "https", "host": "www.nesora.org", "pathPrefix": "/shorts" },
+            { "scheme": "https", "host": "nesora.org", "pathPrefix": "/subscriptions" },
+            { "scheme": "https", "host": "www.nesora.org", "pathPrefix": "/subscriptions" },
+            { "scheme": "https", "host": "nesora.org", "pathPrefix": "/search" },
+            { "scheme": "https", "host": "www.nesora.org", "pathPrefix": "/search" },
+            { "scheme": "https", "host": "nesora.org", "pathPrefix": "/notifications" },
+            { "scheme": "https", "host": "www.nesora.org", "pathPrefix": "/notifications" },
+            { "scheme": "https", "host": "nesora.org", "pathPrefix": "/you" },
+            { "scheme": "https", "host": "www.nesora.org", "pathPrefix": "/you" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "output": "static",
