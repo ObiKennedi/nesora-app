@@ -1,10 +1,10 @@
 // File: nesora-app/src/app/channel/[handle].tsx
 import { useMemo, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { EllipsisVertical } from "lucide-react-native";
+import { EllipsisVertical, Share2 } from "lucide-react-native";
 import SubscribeButton from "@/components/feed/SubscribeButton";
 import ShortsShelf from "@/components/feed/ShortsShelf";
 import VideoList from "@/components/feed/VideoList";
@@ -122,6 +122,19 @@ function ChannelHeader({ channel }: { channel: ChannelPage }) {
     }
   }
 
+  async function shareChannel() {
+    const url = `https://nesora.org/@${channel.handle}`;
+    try {
+      await Share.share({
+        title: `${channel.name} (@${channel.handle}) on Nesora`,
+        message: `${channel.name} on Nesora: ${url}`,
+        url,
+      });
+    } catch {
+      // cancelled
+    }
+  }
+
   return (
     <View>
       <View style={[styles.banner, { backgroundColor: colors.warmBg }]}>
@@ -152,6 +165,16 @@ function ChannelHeader({ channel }: { channel: ChannelPage }) {
         ) : (
           <SubscribeButton channelId={channel.id} initialSubscribed={channel.subscribed} />
         )}
+        {!channel.blocked ? (
+          <Pressable
+            onPress={shareChannel}
+            style={[styles.more, { backgroundColor: colors.chip }]}
+            accessibilityRole="button"
+            accessibilityLabel="Share channel link"
+          >
+            <Share2 size={17} color={colors.text} />
+          </Pressable>
+        ) : null}
         {!channel.isOwn ? (
           <Pressable onPress={menu.open} style={[styles.more, { backgroundColor: colors.chip }]} accessibilityLabel="More actions">
             <EllipsisVertical size={18} color={colors.text} />

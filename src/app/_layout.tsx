@@ -57,6 +57,7 @@ function RootNavigator() {
         <Stack.Protected guard={signedIn} redirectTo="/login">
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="watch/[id]" options={{ headerShown: false, animation: "slide_from_bottom" }} />
+          <Stack.Screen name="[handle]" options={{ headerShown: false }} />
           {(["channel/[handle]", "search", "notifications", "storage", "blocked"] as const).map((name) => (
             <Stack.Screen
               key={name}
