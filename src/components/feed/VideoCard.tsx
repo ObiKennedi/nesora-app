@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import Avatar from "@/components/ui/Avatar";
+import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { formatDuration, formatViews, timeAgo } from "@/lib/format";
 import type { FeedVideo } from "@/lib/types";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -39,9 +40,15 @@ function VideoCard({ video, replace }: { video: FeedVideo; replace?: boolean }) 
           <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
             {video.title}
           </Text>
-          <Text style={[styles.meta, { color: colors.muted }]} numberOfLines={1}>
-            {video.channel.name} · {formatViews(video.viewCount)} · {timeAgo(video.publishedAt)}
-          </Text>
+          <View style={styles.metaRow}>
+            <Text style={[styles.meta, { color: colors.muted }]} numberOfLines={1}>
+              {video.channel.name}
+            </Text>
+            {video.channel.isVerified ? <VerifiedBadge size={12} /> : null}
+            <Text style={[styles.meta, { color: colors.muted, flexShrink: 1 }]} numberOfLines={1}>
+              · {formatViews(video.viewCount)} · {timeAgo(video.publishedAt)}
+            </Text>
+          </View>
         </Pressable>
       </View>
     </View>
@@ -58,5 +65,6 @@ const styles = StyleSheet.create({
   body: { flexDirection: "row", gap: 12, paddingHorizontal: 12, paddingTop: 10 },
   text: { flex: 1, gap: 3 },
   title: { fontSize: 15, fontWeight: "600", lineHeight: 20 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   meta: { fontSize: 12 },
 });

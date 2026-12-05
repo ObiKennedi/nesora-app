@@ -2,6 +2,7 @@
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { EllipsisVertical, Trash2 } from "lucide-react-native";
 import Avatar from "@/components/ui/Avatar";
+import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useContentMenu } from "@/hooks/use-content-menu";
 import { timeAgo } from "@/lib/format";
 import type { CommentItem } from "@/lib/types";
@@ -21,9 +22,13 @@ export default function CommentRow({ comment, onDelete, onBlocked }: Props) {
     <View style={styles.row}>
       <Avatar name={comment.author.name} uri={comment.author.image} size={32} />
       <View style={styles.body}>
-        <Text style={[styles.meta, { color: colors.muted }]}>
-          <Text style={{ color: colors.text, fontWeight: "600" }}>{comment.author.name}</Text>  {timeAgo(comment.createdAt)}
-        </Text>
+        <View style={styles.metaRow}>
+          <Text style={[styles.authorName, { color: colors.text }]} numberOfLines={1}>
+            {comment.author.name}
+          </Text>
+          {comment.author.isVerified ? <VerifiedBadge size={12} /> : null}
+          <Text style={[styles.meta, { color: colors.muted }]}>{timeAgo(comment.createdAt)}</Text>
+        </View>
         <Text style={[styles.text, { color: colors.text }]}>{comment.body}</Text>
       </View>
       {comment.isOwn ? (
@@ -52,6 +57,8 @@ export default function CommentRow({ comment, onDelete, onBlocked }: Props) {
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 10 },
   body: { flex: 1, gap: 2 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  authorName: { fontSize: 12, fontWeight: "600", flexShrink: 1 },
   meta: { fontSize: 12 },
   text: { fontSize: 14, lineHeight: 20 },
 });

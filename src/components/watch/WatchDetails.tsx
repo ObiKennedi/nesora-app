@@ -6,6 +6,7 @@ import { ChevronRight, EllipsisVertical, Share2, ThumbsUp } from "lucide-react-n
 import CommentsSheet from "@/components/comments/CommentsSheet";
 import SubscribeButton from "@/components/feed/SubscribeButton";
 import Avatar from "@/components/ui/Avatar";
+import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useContentMenu } from "@/hooks/use-content-menu";
 import { api } from "@/lib/api";
 import { API_URL } from "@/lib/config";
@@ -56,9 +57,12 @@ export default function WatchDetails({ video }: { video: WatchVideo }) {
         <Pressable onPress={openChannel} style={styles.channelLink} accessibilityRole="button">
           <Avatar name={video.channel.name} uri={video.channel.avatarUrl} size={36} />
           <View style={styles.channelText}>
-            <Text style={[styles.channelName, { color: colors.text }]} numberOfLines={1}>
-              {video.channel.name}
-            </Text>
+            <View style={styles.channelNameRow}>
+              <Text style={[styles.channelName, { color: colors.text }]} numberOfLines={1}>
+                {video.channel.name}
+              </Text>
+              {video.channel.isVerified ? <VerifiedBadge size={15} /> : null}
+            </View>
             <Text style={[styles.subs, { color: colors.muted }]}>{formatCount(video.subscriberCount)} subscribers</Text>
           </View>
         </Pressable>
@@ -128,7 +132,8 @@ const styles = StyleSheet.create({
   channel: { flexDirection: "row", alignItems: "center", gap: 10 },
   channelLink: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
   channelText: { flex: 1 },
-  channelName: { fontSize: 15, fontWeight: "600" },
+  channelNameRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  channelName: { fontSize: 15, fontWeight: "600", flexShrink: 1 },
   subs: { fontSize: 12 },
   actions: { flexDirection: "row", gap: 8 },
   pill: { flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 14, borderRadius: radius.pill },

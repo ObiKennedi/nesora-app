@@ -9,8 +9,9 @@ export type Me = {
     email: string;
     image: string | null;
     emailVerified: boolean;
+    isVerified?: boolean;
     isAdmin: boolean;
-    channel: { id: string; handle: string; name: string } | null;
+    channel: { id: string; handle: string; name: string; isVerified?: boolean } | null;
   };
   showInterestsPicker: boolean;
   storage: { balanceMicroMb: string; label: string };
@@ -18,7 +19,7 @@ export type Me = {
   links: { buyStorage: string; studio: string };
 };
 
-export type Channel = { id: string; handle: string; name: string; avatarUrl: string | null };
+export type Channel = { id: string; handle: string; name: string; avatarUrl: string | null; isVerified?: boolean };
 
 export type FeedVideo = {
   id: string;
@@ -51,7 +52,7 @@ export type CommentItem = {
   id: string;
   body: string;
   createdAt: string;
-  author: { id: string; name: string; image: string | null };
+  author: { id: string; name: string; image: string | null; isVerified?: boolean };
   isOwn: boolean;
 };
 
@@ -130,6 +131,7 @@ export type ChannelPage = {
   bio: string | null;
   avatarUrl: string | null;
   bannerUrl: string | null;
+  isVerified?: boolean;
   subscriberCount: number;
   createdAt: string;
   isOwn: boolean;

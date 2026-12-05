@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import CommentsSheet from "@/components/comments/CommentsSheet";
 import SubscribeButton from "@/components/feed/SubscribeButton";
 import Avatar from "@/components/ui/Avatar";
+import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import Button from "@/components/ui/Button";
 import { useContentMenu } from "@/hooks/use-content-menu";
 import { api } from "@/lib/api";
@@ -532,6 +533,7 @@ function ShortOverlay({ short, muted, onToggleMute }: { short: ShortItem; muted:
             <Text style={styles.handle} numberOfLines={1}>
               @{short.channel.handle}
             </Text>
+            {short.channel.isVerified ? <VerifiedBadge size={14} /> : null}
           </Pressable>
           <SubscribeButton channelId={short.channel.id} initialSubscribed={short.subscribed} isOwn={short.isOwn} size="sm" />
         </View>

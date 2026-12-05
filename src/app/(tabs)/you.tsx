@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { Ban, Bell, ChevronRight, Clapperboard, FileText, HardDrive, History, LifeBuoy, LogOut, Scale, Share2, Shield, Trash2, User } from "lucide-react-native";
 import Avatar from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
+import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useMe } from "@/hooks/use-me";
 import { api, ApiError } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -78,9 +79,12 @@ export default function YouScreen() {
       <View style={styles.header}>
         <Avatar name={me?.user.name} uri={me?.user.image} size={64} />
         <View style={styles.headerText}>
-          <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-            {me?.user.name ?? " "}
-          </Text>
+          <View style={styles.nameRow}>
+            <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+              {me?.user.name ?? " "}
+            </Text>
+            {me?.user.isVerified || me?.user.channel?.isVerified ? <VerifiedBadge size={18} /> : null}
+          </View>
           <Text style={[styles.email, { color: colors.muted }]} numberOfLines={1}>
             {me?.user.channel ? `@${me.user.channel.handle} · ` : ""}
             {me?.user.email ?? " "}
@@ -250,7 +254,8 @@ const styles = StyleSheet.create({
   page: { padding: 16, gap: 20, paddingBottom: 40 },
   header: { flexDirection: "row", alignItems: "center", gap: 14 },
   headerText: { flex: 1, gap: 2 },
-  name: { fontSize: 22, fontWeight: "700" },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  name: { fontSize: 22, fontWeight: "700", flexShrink: 1 },
   email: { fontSize: 14 },
   card: { padding: 16, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
   label: { fontSize: 13 },

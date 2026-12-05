@@ -11,6 +11,7 @@ import VideoList from "@/components/feed/VideoList";
 import EmptyState from "@/components/feedback/EmptyState";
 import Avatar from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
+import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useContentMenu } from "@/hooks/use-content-menu";
 import { api, ApiError } from "@/lib/api";
 import { formatCount } from "@/lib/format";
@@ -143,9 +144,12 @@ function ChannelHeader({ channel }: { channel: ChannelPage }) {
       <View style={styles.header}>
         <Avatar name={channel.name} uri={channel.avatarUrl} size={72} />
         <View style={styles.info}>
-          <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
-            {channel.name}
-          </Text>
+          <View style={styles.nameRow}>
+            <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
+              {channel.name}
+            </Text>
+            {channel.isVerified ? <VerifiedBadge size={19} /> : null}
+          </View>
           <Text style={[styles.meta, { color: colors.muted }]}>
             @{channel.handle} · {formatCount(channel.subscriberCount)} {channel.subscriberCount === 1 ? "subscriber" : "subscribers"} ·{" "}
             {channel.longCount} {channel.longCount === 1 ? "video" : "videos"}
@@ -196,7 +200,8 @@ const styles = StyleSheet.create({
   banner: { width: "100%", aspectRatio: 6 / 1.4, overflow: "hidden" },
   header: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 12, paddingTop: 14 },
   info: { flex: 1, gap: 4 },
-  name: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  name: { fontSize: 22, fontWeight: "800", letterSpacing: -0.3, flexShrink: 1 },
   meta: { fontSize: 13 },
   bio: { fontSize: 14, lineHeight: 20, paddingHorizontal: 12, paddingTop: 10 },
   actions: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 },
