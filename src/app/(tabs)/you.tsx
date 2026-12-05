@@ -1,8 +1,8 @@
 // File: nesora-app/src/app/(tabs)/you.tsx
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Ban, Bell, ChevronRight, Clapperboard, FileText, HardDrive, History, LifeBuoy, LogOut, Scale, Shield, Trash2 } from "lucide-react-native";
+import { Ban, Bell, ChevronRight, Clapperboard, FileText, HardDrive, History, LifeBuoy, LogOut, Scale, Share2, Shield, Trash2, User } from "lucide-react-native";
 import Avatar from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import { useMe } from "@/hooks/use-me";
@@ -55,6 +55,21 @@ export default function YouScreen() {
     );
   }
 
+  async function shareOwnProfile() {
+    const ch = me?.user.channel;
+    if (!ch) return;
+    const url = `https://nesora.org/@${ch.handle}`;
+    try {
+      await Share.share({
+        title: `${ch.name} (@${ch.handle}) on Nesora`,
+        message: `${ch.name} on Nesora: ${url}`,
+        url,
+      });
+    } catch {
+      // cancelled
+    }
+  }
+
   return (
     <ScrollView
       style={{ backgroundColor: colors.bg }}
@@ -67,10 +82,29 @@ export default function YouScreen() {
             {me?.user.name ?? " "}
           </Text>
           <Text style={[styles.email, { color: colors.muted }]} numberOfLines={1}>
+            {me?.user.channel ? `@${me.user.channel.handle} · ` : ""}
             {me?.user.email ?? " "}
           </Text>
         </View>
       </View>
+
+      {me?.user.channel ? (
+        <View style={styles.cardActions}>
+          <Button
+            title="View channel"
+            size="sm"
+            icon={<User size={15} color={colors.text} />}
+            onPress={() => router.push({ pathname: "/channel/[handle]", params: { handle: me.user.channel!.handle } })}
+          />
+          <Button
+            title="Share profile"
+            size="sm"
+            variant="primary"
+            icon={<Share2 size={15} color={colors.inverseText} />}
+            onPress={shareOwnProfile}
+          />
+        </View>
+      ) : null}
 
       {/* Storage: shown here, bought on the website. */}
       <View style={[styles.card, { backgroundColor: colors.warmBg, borderColor: colors.warmBorder }]}>
