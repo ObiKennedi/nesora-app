@@ -87,6 +87,12 @@ export type AdvanceResult =
   | { state: "insufficient"; balanceMicroMb: string; maxPaidSec: number }
   | { state: "ended" };
 
+export type PlaybackQuality = "auto" | "2160p" | "1440p" | "1080p" | "720p" | "480p" | "360p";
+
+export type QualityResult =
+  | { ok: true; source: PlaybackSource }
+  | { ok: false };
+
 export type BuyResult =
   | { state: "ok"; balanceMicroMb: string; source: PlaybackSource }
   | { state: "insufficient"; balanceMicroMb: string; requiredMicroMb: string }

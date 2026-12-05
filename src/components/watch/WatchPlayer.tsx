@@ -11,21 +11,22 @@ import { api } from "@/lib/api";
 import { formatDuration, formatStorage, formatStorageDetailed } from "@/lib/format";
 import { openOnWeb } from "@/lib/handoff";
 import { publicStream, signedStream } from "@/lib/mux";
-import type { AdvanceResult, BuyResult, ConsentResult, HeartbeatResult, Me, PlaybackSource, StartResult } from "@/lib/types";
+import type { AdvanceResult, BuyResult, ConsentResult, HeartbeatResult, Me, PlaybackQuality, PlaybackSource, QualityResult, StartResult } from "@/lib/types";
 
-export type QualityOption = "auto" | "2160p" | "1440p" | "1080p" | "720p" | "480p" | "360p";
+export type QualityOption = PlaybackQuality;
 
 type ConcreteQuality = Exclude<QualityOption, "auto">;
 
 const ALL_QUALITY_TIERS: ConcreteQuality[] = ["2160p", "1440p", "1080p", "720p", "480p", "360p"];
 
+// Square max bounding boxes so both landscape (1920x1080) and portrait (1080x1920) tracks pass maxResolution.
 const QUALITY_DIMENSIONS: Record<ConcreteQuality, { width: number; height: number }> = {
-  "2160p": { width: 3840, height: 2160 },
-  "1440p": { width: 2560, height: 1440 },
-  "1080p": { width: 1920, height: 1080 },
-  "720p": { width: 1280, height: 720 },
-  "480p": { width: 854, height: 480 },
-  "360p": { width: 640, height: 360 },
+  "2160p": { width: 3840, height: 3840 },
+  "1440p": { width: 2560, height: 2560 },
+  "1080p": { width: 1920, height: 1920 },
+  "720p": { width: 1280, height: 1280 },
+  "480p": { width: 854, height: 854 },
+  "360p": { width: 640, height: 640 },
 };
 
 const QUALITY_LABELS: Record<QualityOption, string> = {
@@ -79,6 +80,8 @@ function tierForSize(size?: { width?: number; height?: number } | null): Concret
 
 type Props = {
   videoId: string;
+  title?: string;
+  channelName?: string;
   posterUrl: string | null;
   durationSec: number | null;
   hasTrailer: boolean;
@@ -98,8 +101,8 @@ const TOKEN_REFRESH_MS = 90_000;
 // Where each video was left off (this app session), so "Resume" works after a top-up.
 const resumePositions = new Map<string, number>();
 
-function sourceUrl(source: PlaybackSource) {
-  return source.kind === "video" ? signedStream(source.playbackId, source.token) : publicStream(source.playbackId);
+function sourceUrl(source: PlaybackSource, quality?: QualityOption) {
+  return source.kind === "video" ? signedStream(source.playbackId, source.token) : publicStream(source.playbackId, quality);
 }
 
 export default function WatchPlayer(props: Props) {
@@ -117,12 +120,15 @@ export default function WatchPlayer(props: Props) {
   const [availableQualities, setAvailableQualities] = useState<QualityOption[]>(["auto", "2160p", "1440p", "1080p", "720p", "480p", "360p"]);
   const [activeTier, setActiveTier] = useState<ConcreteQuality | null>(null);
   const [qualitySheetOpen, setQualitySheetOpen] = useState(false);
+  const [switchingQuality, setSwitchingQuality] = useState(false);
 
   const [seekBadge, setSeekBadge] = useState<null | { dir: "rewind" | "forward"; seconds: number }>(null);
   const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapTime = useRef(0);
   const maxPaidSec = useRef(freeSec);
   const stageRef = useRef<Stage>("idle");
+  const qualityRef = useRef<QualityOption>("auto");
+  const currentSourceRef = useRef<PlaybackSource | null>(null);
   const videoViewRef = useRef<VideoView>(null);
   const isFullscreen = useRef(false);
   const isPip = useRef(false);
@@ -177,7 +183,8 @@ export default function WatchPlayer(props: Props) {
 
   const player = useVideoPlayer(null, (p) => {
     p.timeUpdateEventInterval = 0.5;
-    p.staysActiveInBackground = false;
+    p.staysActiveInBackground = true;
+    p.showNowPlayingNotification = true;
   });
 
   function notifyFreeMinuteEnded() {
@@ -293,19 +300,10 @@ export default function WatchPlayer(props: Props) {
   // Leaving the screen ends the session (unused prepaid seconds are refunded).
   useEffect(() => endSession, [endSession]);
 
-  const applyQuality = useCallback(
-    (targetQuality: QualityOption, flushBuffer = false) => {
+  const applyQualityConstraint = useCallback(
+    (targetQuality: QualityOption) => {
       try {
-        if (targetQuality === "auto") {
-          player.maxResolution = null;
-        } else {
-          player.maxResolution = QUALITY_DIMENSIONS[targetQuality];
-        }
-        // Flush already-buffered segments from the previous resolution so the switch takes effect right away.
-        if (flushBuffer && player.status === "readyToPlay" && player.currentTime > 0) {
-          const pos = player.currentTime;
-          player.currentTime = pos;
-        }
+        player.maxResolution = targetQuality === "auto" ? null : QUALITY_DIMENSIONS[targetQuality];
       } catch {
         // ignore
       }
@@ -313,33 +311,75 @@ export default function WatchPlayer(props: Props) {
     [player]
   );
 
-  function handleSelectQuality(q: QualityOption) {
+  async function playSource(next: PlaybackSource, at: number, targetQuality: QualityOption = qualityRef.current, autoPlay = true) {
+    currentSourceRef.current = next;
+    if (next.kind === "video") tokenExpiresAt.current = next.tokenExpiresAt;
+    player.staysActiveInBackground = true;
+    player.showNowPlayingNotification = true;
+    await player.replaceAsync({
+      uri: sourceUrl(next, targetQuality),
+      contentType: "hls",
+      metadata: {
+        title: props.title || "Nesora Video",
+        artist: props.channelName || "Nesora",
+        artwork: posterUrl ?? undefined,
+      },
+    });
+    applyQualityConstraint(targetQuality);
+    if (at > 0) player.currentTime = at;
+    if (autoPlay) player.play();
+  }
+
+  async function handleSelectQuality(q: QualityOption) {
     setQuality(q);
-    applyQuality(q, true);
-    if (q !== "auto") setActiveTier(q);
+    qualityRef.current = q;
     setQualitySheetOpen(false);
-    showStorageWarning(`Quality set to ${q === "auto" ? "Auto" : QUALITY_LABELS[q]}`);
+    if (q !== "auto") setActiveTier(q);
+    applyQualityConstraint(q);
+
+    const activeStage = stageRef.current;
+    const isPlayingStage = activeStage === "paid" || activeStage === "free" || activeStage === "preview";
+    if (!isPlayingStage || !currentSourceRef.current) {
+      showStorageWarning(`Quality set to ${q === "auto" ? "Auto" : QUALITY_LABELS[q]}`);
+      return;
+    }
+
+    const pos = player.currentTime;
+    const wasPlaying = player.playing;
+    setSwitchingQuality(true);
+    try {
+      if (currentSourceRef.current.kind === "trailer") {
+        await playSource(currentSourceRef.current, pos, q, wasPlaying);
+      } else {
+        const res = await api<QualityResult>("/playback/quality", {
+          method: "POST",
+          body: { videoId, sessionId: sessionId.current, quality: q },
+        });
+        if (res.ok) {
+          await playSource(res.source, pos, q, wasPlaying);
+        }
+      }
+      showStorageWarning(`Quality set to ${q === "auto" ? "Auto" : QUALITY_LABELS[q]}`);
+    } catch {
+      showStorageWarning(`Quality set to ${q === "auto" ? "Auto" : QUALITY_LABELS[q]}`);
+    } finally {
+      setSwitchingQuality(false);
+    }
   }
 
   async function handleMinimizePip() {
     try {
+      isPip.current = true;
       player.staysActiveInBackground = true;
+      player.showNowPlayingNotification = true;
       await videoViewRef.current?.startPictureInPicture();
     } catch {
-      player.staysActiveInBackground = false;
+      isPip.current = false;
       Alert.alert(
         "Picture-in-Picture",
-        "Picture-in-Picture requires a device with PiP enabled in system settings (and a recent app build).",
+        "Picture-in-Picture requires PiP permission enabled for Nesora in your device settings.",
       );
     }
-  }
-
-  async function playSource(next: PlaybackSource, at: number) {
-    if (next.kind === "video") tokenExpiresAt.current = next.tokenExpiresAt;
-    await player.replaceAsync({ uri: sourceUrl(next), contentType: "hls" });
-    applyQuality(quality, false);
-    if (at > 0) player.currentTime = at;
-    player.play();
   }
 
   async function consent(at: number | null) {
@@ -494,14 +534,17 @@ export default function WatchPlayer(props: Props) {
 
   useEventListener(player, "sourceLoad", (payload) => {
     const tracks = payload.availableVideoTracks ?? player.availableVideoTracks ?? [];
-    const found = new Set<ConcreteQuality>();
-    for (const track of tracks) {
-      const tier = tierForSize(track.size);
-      if (tier) found.add(tier);
-    }
-    if (found.size > 0) {
-      const ordered = ALL_QUALITY_TIERS.filter((t) => found.has(t));
-      setAvailableQualities(["auto", ...ordered]);
+    // Only refresh the full quality list when loading a multi-rendition manifest (not a single-resolution lock).
+    if (tracks.length > 1) {
+      const found = new Set<ConcreteQuality>();
+      for (const track of tracks) {
+        const tier = tierForSize(track.size);
+        if (tier) found.add(tier);
+      }
+      if (found.size > 0) {
+        const ordered = ALL_QUALITY_TIERS.filter((t) => found.has(t));
+        setAvailableQualities(["auto", ...ordered]);
+      }
     }
     const currentTier = tierForSize(player.videoTrack?.size);
     if (currentTier) setActiveTier(currentTier);
@@ -512,16 +555,11 @@ export default function WatchPlayer(props: Props) {
     if (tier) setActiveTier(tier);
   });
 
-  // Never charge in the background; when the app comes back from the website
-  // (e.g. after buying storage), pick up automatically.
+  // Allow seamless PiP and background playback without racing AppState to pause the player.
+  // When returning to foreground after topping up storage on the website, resume automatically.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      // Do not pause playback when transitioning to/from native fullscreen or Picture-in-Picture
-      if (isFullscreen.current || isPip.current) return;
-      if (state !== "active") {
-        player.pause();
-        return;
-      }
+      if (state !== "active") return;
       queryClient.invalidateQueries({ queryKey: ["me"] });
       if (stageRef.current === "insufficient") void resumeAfterTopUp();
     });
@@ -535,16 +573,14 @@ export default function WatchPlayer(props: Props) {
     if (stage !== "paid") return;
 
     const tick = setInterval(() => {
-      const activeOrOverlay = AppState.currentState === "active" || isFullscreen.current || isPip.current;
-      if (player.playing && player.status === "readyToPlay" && activeOrOverlay) {
+      if (player.playing && player.status === "readyToPlay") {
         played.current += 1;
       }
     }, 1000);
 
     const beat = setInterval(async () => {
-      const activeOrOverlay = AppState.currentState === "active" || isFullscreen.current || isPip.current;
-      // CRITICAL: NEVER send heartbeat or count storage when paused, inactive, or zero seconds watched!
-      if (!player.playing || player.status !== "readyToPlay" || !activeOrOverlay || played.current === 0) {
+      // CRITICAL: NEVER send heartbeat or count storage when paused or zero seconds watched!
+      if (!player.playing || player.status !== "readyToPlay" || played.current === 0) {
         return;
       }
 
@@ -562,6 +598,7 @@ export default function WatchPlayer(props: Props) {
             playedSec,
             needToken,
             positionSec: player.currentTime,
+            quality: qualityRef.current,
           },
         });
         played.current = Math.max(0, played.current - playedSec);
@@ -620,7 +657,7 @@ export default function WatchPlayer(props: Props) {
           nativeControls={controls}
           fullscreenOptions={{ enable: controls }}
           allowsPictureInPicture={controls}
-          startsPictureInPictureAutomatically={stage === "paid" || stage === "free"}
+          startsPictureInPictureAutomatically={controls}
           surfaceType="textureView"
           onPictureInPictureStart={() => {
             isPip.current = true;
@@ -628,7 +665,7 @@ export default function WatchPlayer(props: Props) {
           }}
           onPictureInPictureStop={() => {
             isPip.current = false;
-            player.staysActiveInBackground = false;
+            // Keep staysActiveInBackground = true so background audio playback continues if desired.
           }}
           onFullscreenEnter={() => {
             isFullscreen.current = true;
@@ -683,13 +720,20 @@ export default function WatchPlayer(props: Props) {
         <Pressable
           style={styles.qualityBtn}
           onPress={() => setQualitySheetOpen(true)}
+          disabled={switchingQuality}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Change video quality"
         >
           <Settings size={13} color="#fff" />
           <Text style={styles.qualityBtnText}>
-            {quality === "auto" ? (activeTier ? `Auto · ${SHORT_QUALITY_LABEL[activeTier]}` : "Auto") : SHORT_QUALITY_LABEL[quality]}
+            {switchingQuality
+              ? "Switching…"
+              : quality === "auto"
+                ? activeTier
+                  ? `Auto · ${SHORT_QUALITY_LABEL[activeTier]}`
+                  : "Auto"
+                : SHORT_QUALITY_LABEL[quality]}
           </Text>
         </Pressable>
       </View>

@@ -30,6 +30,8 @@ export default function WatchScreen() {
         <WatchPlayer
           key={id}
           videoId={id}
+          title={watch.data.video.title}
+          channelName={watch.data.video.channel.name}
           posterUrl={watch.data.video.thumbnailUrl}
           durationSec={watch.data.video.durationSec}
           hasTrailer={watch.data.video.hasTrailer}
