@@ -58,8 +58,9 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
 
   // Metering session state
   const sessionId = useRef<string | null>(null);
-  const stage = useRef<"idle" | "loading" | "free" | "preview" | "prompt" | "paid" | "insufficient">("idle");
+  const stage = useRef<"idle" | "loading" | "free" | "preview" | "activating" | "paid" | "insufficient">("idle");
   const playedSec = useRef(0);
+  const maxPaidSec = useRef(60);
   const seq = useRef(0);
 
   const player = useVideoPlayer(publicStream(short.playbackId), (p) => {
@@ -79,21 +80,16 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
   const lastTapTime = useRef(0);
   const singleTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [showPrompt, setShowPrompt] = useState(false);
-  const [promptBusy, setPromptBusy] = useState(false);
   const playedSinceBeat = useRef(0);
+
+  const activatePaidShortRef = useRef<() => void>(() => {});
 
   const seekBy = useCallback((seconds: number) => {
     const dur = player.duration || 60;
     const next = Math.max(0, Math.min(dur, player.currentTime + seconds));
 
     if (next >= 60 && stage.current === "preview" && sessionId.current) {
-      player.pause();
-      player.currentTime = 60;
-      setUserPaused(true);
-      stage.current = "prompt";
-      setShowPrompt(true);
-      return;
+      activatePaidShortRef.current();
     }
 
     try {
@@ -111,7 +107,7 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
   }, [player]);
 
   const handlePress = useCallback((e: any) => {
-    if (insufficient || showPrompt) return;
+    if (insufficient) return;
     const now = Date.now();
     const screenWidth = Dimensions.get("window").width || 380;
     const x = e.nativeEvent?.pageX ?? e.nativeEvent?.locationX ?? (screenWidth / 2);
@@ -138,7 +134,7 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
         singleTapTimer.current = null;
       }, 300);
     }
-  }, [insufficient, showPrompt, seekBy]);
+  }, [insufficient, seekBy]);
 
   // Pause playback when app is not active (background / lock screen)
   useEffect(() => {
@@ -186,10 +182,12 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
       if (sessionId.current) {
         const id = sessionId.current;
         sessionId.current = null;
-        api("/playback/end", { method: "POST", body: { sessionId: id } }).catch(() => {});
+        api("/playback/end", { method: "POST", body: { sessionId: id, positionSec: player.currentTime } }).catch(() => {});
       }
       stage.current = "idle";
       playedSec.current = 0;
+      playedSinceBeat.current = 0;
+      maxPaidSec.current = 60;
       seq.current = 0;
       setInsufficient(false);
       return;
@@ -207,6 +205,7 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
         if (res.stage === "preview") {
           stage.current = "preview";
           sessionId.current = res.sessionId;
+          maxPaidSec.current = res.mode === "FIRST_MINUTE" ? res.freeSec : 60;
         }
       } catch {
         // network fallback
@@ -219,65 +218,63 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
       if (sessionId.current) {
         const id = sessionId.current;
         sessionId.current = null;
-        api("/playback/end", { method: "POST", body: { sessionId: id } }).catch(() => {});
+        api("/playback/end", { method: "POST", body: { sessionId: id, positionSec: player.currentTime } }).catch(() => {});
       }
       stage.current = "idle";
       playedSec.current = 0;
       playedSinceBeat.current = 0;
+      maxPaidSec.current = 60;
       seq.current = 0;
-      setShowPrompt(false);
     };
-  }, [active, short.id]);
+  }, [active, short.id, player]);
 
-  const handleConsentContinue = useCallback(async () => {
+  // Automatically continue Shorts past 1 minute without pausing or showing any prompt/toast.
+  const activatePaidShort = useCallback(async () => {
     const id = sessionId.current;
-    if (!id) return;
-    setPromptBusy(true);
+    if (!id || stage.current !== "preview") return;
+    stage.current = "activating";
     try {
       const res = await api<ConsentResult>("/playback/consent", { method: "POST", body: { sessionId: id } });
-      setPromptBusy(false);
       if (res.state === "ok") {
         stage.current = "paid";
-        setShowPrompt(false);
-        setUserPaused(false);
-        player.play();
+        if (res.maxPaidSec !== undefined) maxPaidSec.current = Math.max(maxPaidSec.current, res.maxPaidSec);
         updateBalance(res.balanceMicroMb);
       } else if (res.state === "insufficient") {
         stage.current = "insufficient";
-        setShowPrompt(false);
         player.pause();
         setUserPaused(true);
         setInsufficient(true);
         updateBalance(res.balanceMicroMb);
       } else {
         stage.current = "idle";
-        setShowPrompt(false);
       }
     } catch {
-      setPromptBusy(false);
-      setShowPrompt(false);
+      stage.current = "preview";
     }
   }, [player, updateBalance]);
 
+  activatePaidShortRef.current = () => {
+    void activatePaidShort();
+  };
+
   // Play the visible Short, pause and rewind the rest.
   useEffect(() => {
-    if (active && !userPaused && !insufficient && !showPrompt) player.play();
+    if (active && !userPaused && !insufficient) player.play();
     else player.pause();
     if (!active) {
       player.currentTime = 0;
       setUserPaused(false);
     }
-  }, [active, userPaused, insufficient, showPrompt, player]);
+  }, [active, userPaused, insufficient, player]);
 
   // When player finishes buffering and is ready, trigger playback if active
   useEffect(() => {
-    if (active && !userPaused && !insufficient && !showPrompt && status === "readyToPlay" && !player.playing) {
+    if (active && !userPaused && !insufficient && status === "readyToPlay" && !player.playing) {
       player.play();
     }
-  }, [active, userPaused, insufficient, showPrompt, status, player]);
+  }, [active, userPaused, insufficient, status, player]);
 
-  // Track playback time: first 60 seconds are free preview.
-  // Reaching 60s pauses and prompts user — NEVER auto-consents or auto-drains!
+  // Track playback time: first 60 seconds are free, then seamlessly continue automatically.
   useEffect(() => {
     if (!active) return;
 
@@ -288,34 +285,28 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
 
       if (stage.current === "preview") {
         playedSec.current += 1;
-        if (playedSec.current >= 60 || player.currentTime >= 60) {
-          player.pause();
-          setUserPaused(true);
-          stage.current = "prompt";
-          setShowPrompt(true);
-          if (Platform.OS === "android") {
-            try {
-              ToastAndroid.show("⚠️ Your free 1 minute is up. Storage space is required to continue.", ToastAndroid.LONG);
-            } catch {}
-          }
+        if (player.currentTime >= 60) {
+          void activatePaidShort();
         }
       } else if (stage.current === "paid") {
-        playedSinceBeat.current += 1;
+        if (player.currentTime > maxPaidSec.current) {
+          playedSinceBeat.current += 1;
+        }
       }
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [active, player]);
+  }, [active, player, activatePaidShort]);
 
   // Heartbeat loop every 15 seconds while stage is "paid" (0.01 MB / min)
-  // ONLY counts when actively playing!
+  // ONLY counts new footage beyond already-paid position (rewinding never double-counts).
   useEffect(() => {
     if (!active) return;
 
     const beatTimer = setInterval(async () => {
       if (stage.current !== "paid") return;
       const id = sessionId.current;
-      if (!id || !player.playing || playedSinceBeat.current === 0) return;
+      if (!id || !player.playing || playedSinceBeat.current === 0 || player.currentTime <= maxPaidSec.current) return;
 
       const sec = playedSinceBeat.current;
       seq.current += 1;
@@ -333,6 +324,7 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
         playedSinceBeat.current = Math.max(0, playedSinceBeat.current - sec);
 
         if (res.state === "ok") {
+          if (res.maxPaidSec !== undefined) maxPaidSec.current = Math.max(maxPaidSec.current, res.maxPaidSec);
           updateBalance(res.balanceMicroMb);
         } else if (res.state === "insufficient") {
           stage.current = "insufficient";
@@ -396,7 +388,7 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
           <ActivityIndicator color="#fff" size="small" />
         </View>
       ) : null}
-      {!isPlaying && userPaused && !insufficient && !showPrompt ? (
+      {!isPlaying && userPaused && !insufficient ? (
         <View style={styles.pausedControls} pointerEvents="box-none">
           <Pressable style={styles.pausedBtn} onPress={() => seekBy(-10)} hitSlop={12} accessibilityLabel="Rewind 10 seconds">
             <RotateCcw size={22} color="#fff" />
@@ -409,36 +401,6 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
             <RotateCw size={22} color="#fff" />
             <Text style={styles.pausedBtnText}>10s</Text>
           </Pressable>
-        </View>
-      ) : null}
-      {showPrompt ? (
-        <View style={styles.promptOverlay}>
-          <View style={styles.promptBadge}>
-            <AlertCircle size={14} color="#f59e0b" />
-            <Text style={styles.promptBadgeText}>Free 1-Minute Ended</Text>
-          </View>
-          <Text style={styles.promptTitle}>Free minute is up</Text>
-          <Text style={styles.promptSub}>
-            To keep watching, storage space will now start calculating at 0.01 MB per minute.
-          </Text>
-          <View style={styles.promptActions}>
-            <Button
-              title="Not now"
-              variant="secondary"
-              size="sm"
-              onPress={() => setShowPrompt(false)}
-              disabled={promptBusy}
-              style={{ flex: 1 }}
-            />
-            <Button
-              title={promptBusy ? "Starting…" : "Continue"}
-              variant="accent"
-              size="sm"
-              onPress={handleConsentContinue}
-              disabled={promptBusy}
-              style={{ flex: 1 }}
-            />
-          </View>
         </View>
       ) : null}
       {insufficient ? (

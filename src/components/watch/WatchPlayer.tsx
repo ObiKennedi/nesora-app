@@ -289,13 +289,20 @@ export default function WatchPlayer(props: Props) {
     const id = sessionId.current;
     if (!id) return;
     sessionId.current = null;
-    api("/playback/end", { method: "POST", body: { sessionId: id } })
+    const positionSec = player.currentTime;
+    api("/playback/end", {
+      method: "POST",
+      body: {
+        sessionId: id,
+        ...(typeof positionSec === "number" && Number.isFinite(positionSec) ? { positionSec } : {}),
+      },
+    })
       .then(() => {
         queryClient.invalidateQueries({ queryKey: ["me"] });
         queryClient.invalidateQueries({ queryKey: ["storage"] });
       })
       .catch(() => {});
-  }, [queryClient]);
+  }, [player, queryClient]);
 
   // Leaving the screen ends the session (unused prepaid seconds are refunded).
   useEffect(() => endSession, [endSession]);
@@ -573,21 +580,31 @@ export default function WatchPlayer(props: Props) {
     if (stage !== "paid") return;
 
     const tick = setInterval(() => {
-      if (player.playing && player.status === "readyToPlay") {
+      // Only count NEW unwatched seconds beyond already-paid footage — rewinding never counts!
+      if (
+        player.playing &&
+        player.status === "readyToPlay" &&
+        player.currentTime > freeSec &&
+        player.currentTime > maxPaidSec.current
+      ) {
         played.current += 1;
       }
     }, 1000);
 
     const beat = setInterval(async () => {
-      // CRITICAL: NEVER send heartbeat or count storage when paused or zero seconds watched!
-      if (!player.playing || player.status !== "readyToPlay" || played.current === 0) {
+      // CRITICAL: NEVER send heartbeat or count storage when paused or rewound inside already-paid footage!
+      if (!player.playing || player.status !== "readyToPlay") {
+        return;
+      }
+      const needToken = tokenExpiresAt.current - Date.now() < TOKEN_REFRESH_MS;
+      const pastPaid = player.currentTime > maxPaidSec.current;
+      if (!needToken && (played.current === 0 || !pastPaid)) {
         return;
       }
 
       const id = sessionId.current;
       if (!id) return;
-      const playedSec = played.current;
-      const needToken = tokenExpiresAt.current - Date.now() < TOKEN_REFRESH_MS;
+      const playedSec = pastPaid ? played.current : 0;
       seq.current += 1;
       try {
         const result = await api<HeartbeatResult>("/playback/heartbeat", {
@@ -604,7 +621,7 @@ export default function WatchPlayer(props: Props) {
         played.current = Math.max(0, played.current - playedSec);
 
         if (result.state === "ok") {
-          if (result.maxPaidSec) maxPaidSec.current = Math.max(maxPaidSec.current, result.maxPaidSec);
+          if (result.maxPaidSec !== undefined) maxPaidSec.current = Math.max(maxPaidSec.current, result.maxPaidSec);
           updateBalance(result.balanceMicroMb);
           if (isFullscreen.current) {
             showStorageWarning(`⚠️ Consuming space: ${formatStorageDetailed(result.balanceMicroMb)} remaining`);

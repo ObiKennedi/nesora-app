@@ -20,17 +20,31 @@ const SHELF_AFTER = 3; // the Shorts shelf sits after the third video, like the 
 export default function HomeScreen() {
   const { colors } = useTheme();
   const [category, setCategory] = useState<string | null>(null);
+  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1_000_000_000));
+  const [refreshing, setRefreshing] = useState(false);
   const { data: me } = useMe();
   const categories = useCategories();
-  const feed = useHomeFeed(category);
+  const feed = useHomeFeed(category, seed);
 
   const rows = useMemo<Row[]>(() => {
-    const videos = feed.data?.pages.flatMap((p) => p.videos.items) ?? [];
+    const raw = feed.data?.pages.flatMap((p) => p.videos.items) ?? [];
+    const seen = new Set<string>();
+    const videos = raw.filter((v) => {
+      if (seen.has(v.id)) return false;
+      seen.add(v.id);
+      return true;
+    });
     const shorts = feed.data?.pages[0]?.shorts ?? [];
     const out: Row[] = videos.map((video) => ({ type: "video", video }));
     if (shorts.length) out.splice(Math.min(SHELF_AFTER, out.length), 0, { type: "shelf", shorts });
     return out;
   }, [feed.data]);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    setSeed(Math.floor(Math.random() * 1_000_000_000));
+    setTimeout(() => setRefreshing(false), 600);
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
@@ -50,7 +64,7 @@ export default function HomeScreen() {
         onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}
         onEndReachedThreshold={0.6}
         refreshControl={
-          <RefreshControl refreshing={feed.isRefetching && !feed.isFetchingNextPage} onRefresh={() => void feed.refetch()} tintColor={colors.muted} />
+          <RefreshControl refreshing={refreshing || (feed.isRefetching && !feed.isFetchingNextPage)} onRefresh={handleRefresh} tintColor={colors.muted} />
         }
         ListEmptyComponent={
           feed.isPending ? (

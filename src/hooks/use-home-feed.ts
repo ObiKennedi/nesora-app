@@ -12,11 +12,11 @@ export function useCategories() {
 }
 
 /** Home feed for a category (null = All). Pages of long videos; page 1 carries the Shorts shelf. */
-export function useHomeFeed(category: string | null) {
+export function useHomeFeed(category: string | null, seed: number) {
   return useInfiniteQuery({
-    queryKey: ["home", category],
+    queryKey: ["home", category, seed],
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => api<HomeResponse>("/feed/home", { query: { category, offset: pageParam } }),
+    queryFn: ({ pageParam }) => api<HomeResponse>("/feed/home", { query: { category, offset: pageParam, seed } }),
     getNextPageParam: (last) => last.videos.nextOffset ?? undefined,
   });
 }
