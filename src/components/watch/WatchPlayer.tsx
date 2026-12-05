@@ -190,17 +190,16 @@ export default function WatchPlayer(props: Props) {
   function notifyFreeMinuteEnded() {
     if (Platform.OS === "android") {
       try {
-        ToastAndroid.show("⚠️ Your free 1 minute is up. Buy permanently or pay as you watch to continue.", ToastAndroid.LONG);
+        ToastAndroid.show(`Your free 1 minute is up. Continue watching at ${props.ratePerMinLabel}/min.`, ToastAndroid.LONG);
       } catch {}
     }
 
     Alert.alert(
       "Your Free Minute Is Up",
-      `Your free 1-minute preview has ended. Buy permanently for ${props.fullCostLabel || "full storage"} or continue paying as you watch at ${props.ratePerMinLabel}/min.`,
+      `Your free 1-minute preview has ended. Continue watching at ${props.ratePerMinLabel}/min.`,
       [
         { text: "Not now", style: "cancel", onPress: declineContinue },
-        { text: `Buy permanently (${props.fullCostLabel || "Storage"})`, onPress: () => buyPermanentlyRef.current() },
-        { text: "Pay as you watch", style: "default", onPress: () => consent(null) },
+        { text: `Continue (${props.ratePerMinLabel}/min)`, style: "default", onPress: () => consent(null) },
       ],
       { cancelable: true }
     );
@@ -414,7 +413,7 @@ export default function WatchPlayer(props: Props) {
       played.current = 0;
       go("paid");
       showStorageWarning(
-        `⚠️ Storage space is now being consumed (${props.ratePerMinLabel}/min · around ${props.pricePerHourLabel}/hr)`
+        `Storage space is now being consumed (${props.ratePerMinLabel}/min)`
       );
       await playSource(result.source, at ?? result.startAt);
     } catch {
@@ -795,22 +794,16 @@ export default function WatchPlayer(props: Props) {
             <Text style={styles.cardTitle}>Your free minute is up</Text>
             <Text style={styles.cardText}>
               {mode.current === "TRAILER" ? "That was the trailer. " : "Your free 1-minute preview has ended. "}
-              Buy permanently to keep and rewatch forever for {props.fullCostLabel || "full storage"}, or pay as you watch at about {props.ratePerMinLabel} of storage per minute (around {props.pricePerHourLabel} an hour).
+              Continue watching at {props.ratePerMinLabel}/min.
             </Text>
             <Balance value={balance} />
             <View style={styles.cardActions}>
               <Button title="Not now" onPress={declineContinue} disabled={busy} size="sm" />
               <Button
-                title={`Pay as you watch (${props.ratePerMinLabel}/min)`}
-                onPress={() => consent(null)}
-                loading={busy && !isBuying}
-                size="sm"
-              />
-              <Button
-                title={`Buy permanently (${props.fullCostLabel || "Storage"})`}
+                title={`Continue (${props.ratePerMinLabel}/min)`}
                 variant="accent"
-                onPress={buyPermanently}
-                loading={busy && isBuying}
+                onPress={() => consent(null)}
+                loading={busy}
                 size="sm"
               />
             </View>
