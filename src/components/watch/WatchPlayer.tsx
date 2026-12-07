@@ -729,8 +729,7 @@ export default function WatchPlayer(props: Props) {
             accessibilityRole="button"
             accessibilityLabel="Minimize video (Picture-in-Picture)"
           >
-            <PictureInPicture2 size={13} color="#fff" />
-            <Text style={styles.qualityBtnText}>Minimize</Text>
+            <PictureInPicture2 size={14} color="#fff" />
           </Pressable>
         ) : null}
         <Pressable
