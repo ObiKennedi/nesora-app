@@ -11,7 +11,7 @@ import { api } from "@/lib/api";
 import { formatDuration, formatStorage, formatStorageDetailed } from "@/lib/format";
 import { openOnWeb } from "@/lib/handoff";
 import { publicStream, signedStream } from "@/lib/mux";
-import type { AdvanceResult, BuyResult, ConsentResult, HeartbeatResult, Me, PlaybackQuality, PlaybackSource, QualityResult, StartResult } from "@/lib/types";
+import type { AdvanceResult, ConsentResult, HeartbeatResult, Me, PlaybackQuality, PlaybackSource, QualityResult, StartResult } from "@/lib/types";
 
 export type QualityOption = PlaybackQuality;
 
@@ -110,11 +110,9 @@ export default function WatchPlayer(props: Props) {
   const queryClient = useQueryClient();
 
   const [stage, setStage] = useState<Stage>("idle");
-  const [isPaid, setIsPaid] = useState(Boolean(isPaidWatch));
   const [balance, setBalance] = useState(props.initialBalanceMicroMb);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [isBuying, setIsBuying] = useState(false);
   const [resumeAt, setResumeAt] = useState<number | null>(resumePositions.get(videoId) ?? null);
   const [quality, setQuality] = useState<QualityOption>("auto");
   const [availableQualities, setAvailableQualities] = useState<QualityOption[]>(["auto", "2160p", "1440p", "1080p", "720p", "480p", "360p"]);
@@ -140,7 +138,6 @@ export default function WatchPlayer(props: Props) {
   const played = useRef(0);
   const heartbeatSec = useRef(15);
   const tokenExpiresAt = useRef(0);
-  const buyPermanentlyRef = useRef<() => void>(() => {});
 
   const go = useCallback((next: Stage) => {
     stageRef.current = next;
@@ -190,13 +187,13 @@ export default function WatchPlayer(props: Props) {
   function notifyFreeMinuteEnded() {
     if (Platform.OS === "android") {
       try {
-        ToastAndroid.show(`Your free 1 minute is up. Continue watching at ${props.ratePerMinLabel}/min.`, ToastAndroid.LONG);
+        ToastAndroid.show(`You've exhausted your free minute. Continue watching using your storage space (${props.ratePerMinLabel}/min).`, ToastAndroid.LONG);
       } catch {}
     }
 
     Alert.alert(
-      "Your Free Minute Is Up",
-      `Your free 1-minute preview has ended. Continue watching at ${props.ratePerMinLabel}/min.`,
+      "Free Minute Exhausted",
+      `You've exhausted your free minute. Continue watching using your storage space at ${props.ratePerMinLabel}/min.`,
       [
         { text: "Not now", style: "cancel", onPress: declineContinue },
         { text: `Continue (${props.ratePerMinLabel}/min)`, style: "default", onPress: () => consent(null) },
@@ -423,44 +420,6 @@ export default function WatchPlayer(props: Props) {
       setBusy(false);
     }
   }
-
-  const buyPermanently = useCallback(async () => {
-    setBusy(true);
-    setIsBuying(true);
-    try {
-      const res = await api<BuyResult>("/playback/buy", {
-        method: "POST",
-        body: { videoId },
-      });
-
-      if (res.state === "ok") {
-        updateBalance(res.balanceMicroMb);
-        setIsPaid(true);
-        go("free");
-        await playSource(res.source, player.currentTime);
-        return;
-      }
-
-      if (res.state === "insufficient") {
-        exitFullscreen();
-        updateBalance(res.balanceMicroMb);
-        showStorageWarning("⚠️ You need more storage space to purchase this video.");
-        go("insufficient");
-        return;
-      }
-
-      go("error");
-      setError("Purchase could not be completed. Please try again.");
-    } catch (e) {
-      go("error");
-      setError(e instanceof Error ? e.message : "Something went wrong");
-    } finally {
-      setBusy(false);
-      setIsBuying(false);
-    }
-  }, [videoId, player, updateBalance, go, exitFullscreen, quality]);
-
-  buyPermanentlyRef.current = buyPermanently;
 
   async function start(options: { resumeFrom?: number } = {}) {
     go("loading");
@@ -705,9 +664,9 @@ export default function WatchPlayer(props: Props) {
         </View>
       ) : null}
 
-      {stage === "free" && (isPaid || isPaidWatch) ? (
+      {stage === "free" && isPaidWatch ? (
         <View style={styles.badge} pointerEvents="none">
-          <Text style={styles.badgeText}>Purchased · Free rewatch</Text>
+          <Text style={styles.badgeText}>Free rewatch</Text>
         </View>
       ) : null}
 
@@ -773,15 +732,15 @@ export default function WatchPlayer(props: Props) {
           <Text style={styles.hint}>
             {stage === "loading"
               ? "Loading…"
-              : isPaid || isPaidWatch
-                ? `Purchased · Free to rewatch · ${formatDuration(durationSec)}`
+              : isPaidWatch
+                ? `Free to rewatch · ${formatDuration(durationSec)}`
                 : isFree
                   ? `Free · ${formatDuration(durationSec)}`
                   : hasTrailer
                     ? `Trailer first · ${formatDuration(durationSec)}`
                     : `First minute free · ${formatDuration(durationSec)}`}
           </Text>
-          {stage === "idle" && resumeAt && (!isFree || isPaid || isPaidWatch) ? (
+          {stage === "idle" && resumeAt && (!isFree || isPaidWatch) ? (
             <Button title={`Resume from ${formatDuration(resumeAt)}`} size="sm" onPress={() => start({ resumeFrom: resumeAt })} />
           ) : null}
         </View>
@@ -790,10 +749,10 @@ export default function WatchPlayer(props: Props) {
       {stage === "prompt" && (
         <View style={[styles.overlay, styles.dim]} accessibilityViewIsModal>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Your free minute is up</Text>
+            <Text style={styles.cardTitle}>Free minute exhausted</Text>
             <Text style={styles.cardText}>
-              {mode.current === "TRAILER" ? "That was the trailer. " : "Your free 1-minute preview has ended. "}
-              Continue watching at {props.ratePerMinLabel}/min.
+              {mode.current === "TRAILER" ? "You've finished the free trailer. " : "You've exhausted your free minute. "}
+              Continue watching using your storage space at {props.ratePerMinLabel}/min.
             </Text>
             <Balance value={balance} />
             <View style={styles.cardActions}>
