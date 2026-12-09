@@ -74,3 +74,14 @@ export function formatStorageDetailed(microMb: string | number) {
   }
   return `${mb.toFixed(2)} MB`;
 }
+
+/** Compact storage label for tight header pills (never appends the long MB parenthetical). */
+export function formatStorageCompact(microMb: string | number) {
+  const mb = Number(microMb) / MICRO_PER_MB;
+  if (!Number.isFinite(mb) || mb <= 0) return "0 MB";
+  if (mb >= 1000) {
+    const gb = mb / 1000;
+    return `${gb.toFixed(gb >= 100 ? 1 : 2).replace(/\.?0+$/, "")} GB`;
+  }
+  return `${mb.toFixed(mb >= 100 ? 1 : 2).replace(/\.?0+$/, "")} MB`;
+}
