@@ -96,24 +96,7 @@ async function run() {
     .toFile(path.join(imagesDir, 'splash-icon.png'));
   console.log('Generated splash-icon.png (512x512)');
 
-  // 6. Web/App light icon (512x512 solid #ffffff) -> nesora-app/assets/images/icons.png & nesora/public/icons.png
-  const mark512 = await sharp(cleanBuffer)
-    .resize(340, 340, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 }, kernel: 'lanczos3' })
-    .toBuffer();
-
-  const lightIcon512 = await sharp({
-    create: { width: 512, height: 512, channels: 4, background: LIGHT_BG },
-  })
-    .composite([{ input: mark512, gravity: 'center' }])
-    .flatten({ background: '#ffffff' })
-    .png()
-    .toBuffer();
-
-  fs.writeFileSync(path.join(imagesDir, 'icons.png'), lightIcon512);
-  fs.writeFileSync(sourcePath, lightIcon512);
-  console.log('Updated icons.png (512x512, #ffffff) in both mobile and web');
-
-  // 7. Favicon (48x48 on #ffffff)
+  // 6. Favicon (48x48 on #ffffff) — leave public/icons.png and assets/images/icons.png untouched (used for inline header logo)
   const mark48 = await sharp(cleanBuffer)
     .resize(34, 34, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 }, kernel: 'lanczos3' })
     .toBuffer();
