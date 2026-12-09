@@ -1,10 +1,10 @@
 // File: nesora-app/src/components/watch/WatchPlayer.tsx
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, ToastAndroid, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useEventListener } from "expo";
 import { isPictureInPictureSupported, useVideoPlayer, VideoView } from "expo-video";
-import { Check, HardDrive, PictureInPicture2, Play, RotateCcw, RotateCw, Settings } from "lucide-react-native";
+import { AlertCircle, Check, HardDrive, PictureInPicture2, Play, RotateCcw, RotateCw, Settings } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import Button from "@/components/ui/Button";
 import { api } from "@/lib/api";
@@ -122,7 +122,6 @@ export default function WatchPlayer(props: Props) {
 
   const [seekBadge, setSeekBadge] = useState<null | { dir: "rewind" | "forward"; seconds: number }>(null);
   const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastTapTime = useRef(0);
   const maxPaidSec = useRef(freeSec);
   const stageRef = useRef<Stage>("idle");
   const qualityRef = useRef<QualityOption>("auto");
@@ -138,6 +137,21 @@ export default function WatchPlayer(props: Props) {
   const played = useRef(0);
   const heartbeatSec = useRef(15);
   const tokenExpiresAt = useRef(0);
+  const pendingSeekRef = useRef<number | null>(null);
+  const pendingAutoPlayRef = useRef(false);
+  const awaitingNewSourceRef = useRef(false);
+  const justSeekedToRef = useRef<{ target: number; until: number } | null>(null);
+  const seekFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPositionRef = useRef(0);
+  const advancingRef = useRef(false);
+
+  // Keep idle balance synced with fresh watch screen data.
+  useEffect(() => {
+    if (stageRef.current === "idle") {
+      balanceRef.current = props.initialBalanceMicroMb;
+      setBalance(props.initialBalanceMicroMb);
+    }
+  }, [props.initialBalanceMicroMb]);
 
   const go = useCallback((next: Stage) => {
     stageRef.current = next;
@@ -182,35 +196,12 @@ export default function WatchPlayer(props: Props) {
     p.timeUpdateEventInterval = 0.5;
     p.staysActiveInBackground = true;
     p.showNowPlayingNotification = true;
+    p.bufferOptions = {
+      preferredForwardBufferDuration: 15,
+      minBufferForPlayback: 2,
+      maxBufferBytes: 15 * 1024 * 1024,
+    };
   });
-
-  function notifyFreeMinuteEnded() {
-    if (Platform.OS === "android") {
-      try {
-        ToastAndroid.show(`You've exhausted your free minute. Continue watching using your storage space (${props.ratePerMinLabel}/min).`, ToastAndroid.LONG);
-      } catch {}
-    }
-
-    Alert.alert(
-      "Free Minute Exhausted",
-      `You've exhausted your free minute. Continue watching using your storage space at ${props.ratePerMinLabel}/min.`,
-      [
-        { text: "Not now", style: "cancel", onPress: declineContinue },
-        { text: `Continue (${props.ratePerMinLabel}/min)`, style: "default", onPress: () => consent(null) },
-      ],
-      { cancelable: true }
-    );
-  }
-
-  function showStorageWarning(text: string) {
-    if (Platform.OS === "android") {
-      try {
-        ToastAndroid.show(text, ToastAndroid.LONG);
-      } catch {
-        // ignore
-      }
-    }
-  }
 
   const seekBy = useCallback(async (seconds: number) => {
     const dur = player.duration || durationSec || 1000;
@@ -218,6 +209,7 @@ export default function WatchPlayer(props: Props) {
 
     if (stageRef.current === "free") {
       player.currentTime = target;
+      lastPositionRef.current = target;
       setSeekBadge({ dir: seconds > 0 ? "forward" : "rewind", seconds: Math.abs(seconds) });
       if (seekTimer.current) clearTimeout(seekTimer.current);
       seekTimer.current = setTimeout(() => setSeekBadge(null), 700);
@@ -225,15 +217,16 @@ export default function WatchPlayer(props: Props) {
     }
 
     if (stageRef.current === "preview") {
-      if (target >= freeSec - 0.25) {
+      if (mode.current === "FIRST_MINUTE" && target >= freeSec - 0.25) {
         player.pause();
         player.currentTime = freeSec;
+        lastPositionRef.current = freeSec;
         exitFullscreen();
-        notifyFreeMinuteEnded();
         go("prompt");
         return;
       }
       player.currentTime = target;
+      lastPositionRef.current = target;
       setSeekBadge({ dir: seconds > 0 ? "forward" : "rewind", seconds: Math.abs(seconds) });
       if (seekTimer.current) clearTimeout(seekTimer.current);
       seekTimer.current = setTimeout(() => setSeekBadge(null), 700);
@@ -243,6 +236,7 @@ export default function WatchPlayer(props: Props) {
     if (stageRef.current === "paid") {
       if (target <= maxPaidSec.current) {
         player.currentTime = target;
+        lastPositionRef.current = target;
         setSeekBadge({ dir: seconds > 0 ? "forward" : "rewind", seconds: Math.abs(seconds) });
         if (seekTimer.current) clearTimeout(seekTimer.current);
         seekTimer.current = setTimeout(() => setSeekBadge(null), 700);
@@ -250,31 +244,36 @@ export default function WatchPlayer(props: Props) {
       }
 
       const id = sessionId.current;
-      if (!id) return;
+      if (!id || advancingRef.current) return;
 
       setSeekBadge({ dir: seconds > 0 ? "forward" : "rewind", seconds: Math.abs(seconds) });
       if (seekTimer.current) clearTimeout(seekTimer.current);
       seekTimer.current = setTimeout(() => setSeekBadge(null), 700);
 
+      advancingRef.current = true;
       try {
         const res = await api<AdvanceResult>("/playback/advance", {
           method: "POST",
           body: { sessionId: id, targetSec: target },
         });
         if (res.state === "ok") {
-          maxPaidSec.current = res.maxPaidSec;
+          maxPaidSec.current = Math.max(maxPaidSec.current, res.maxPaidSec);
           updateBalance(res.balanceMicroMb);
           player.currentTime = target;
+          lastPositionRef.current = target;
         } else if (res.state === "insufficient") {
           player.currentTime = res.maxPaidSec;
+          lastPositionRef.current = res.maxPaidSec;
           player.pause();
           exitFullscreen();
           updateBalance(res.balanceMicroMb);
-          showStorageWarning("⚠️ Insufficient storage space to skip forward. Top up to continue.");
+          remember(res.maxPaidSec);
           go("insufficient");
         }
       } catch {
         player.currentTime = Math.min(player.currentTime, maxPaidSec.current);
+      } finally {
+        advancingRef.current = false;
       }
     }
   }, [player, durationSec, freeSec, exitFullscreen, updateBalance, go]);
@@ -285,23 +284,31 @@ export default function WatchPlayer(props: Props) {
     const id = sessionId.current;
     if (!id) return;
     sessionId.current = null;
-    const positionSec = player.currentTime;
+    const rawPos = player.currentTime;
+    const positionSec =
+      typeof rawPos === "number" && Number.isFinite(rawPos) && rawPos > 0
+        ? rawPos
+        : lastPositionRef.current;
     api("/playback/end", {
       method: "POST",
       body: {
         sessionId: id,
-        ...(typeof positionSec === "number" && Number.isFinite(positionSec) ? { positionSec } : {}),
+        ...(typeof positionSec === "number" && Number.isFinite(positionSec) && positionSec > 0 ? { positionSec } : {}),
       },
     })
       .then(() => {
         queryClient.invalidateQueries({ queryKey: ["me"] });
         queryClient.invalidateQueries({ queryKey: ["storage"] });
+        queryClient.invalidateQueries({ queryKey: ["watch", videoId] });
       })
       .catch(() => {});
-  }, [player, queryClient]);
+  }, [player, queryClient, videoId]);
 
-  // Leaving the screen ends the session (unused prepaid seconds are refunded).
-  useEffect(() => endSession, [endSession]);
+  const endSessionRef = useRef(endSession);
+  endSessionRef.current = endSession;
+
+  // Leaving the screen ends the session (exact watched seconds are settled).
+  useEffect(() => () => endSessionRef.current(), []);
 
   const applyQualityConstraint = useCallback(
     (targetQuality: QualityOption) => {
@@ -314,11 +321,71 @@ export default function WatchPlayer(props: Props) {
     [player]
   );
 
+  const flushPendingSeekAndPlay = useCallback(() => {
+    if (seekFallbackTimerRef.current) {
+      clearTimeout(seekFallbackTimerRef.current);
+      seekFallbackTimerRef.current = null;
+    }
+    if (pendingSeekRef.current !== null) {
+      const target = pendingSeekRef.current;
+      pendingSeekRef.current = null;
+      justSeekedToRef.current = { target, until: Date.now() + 2500 };
+      try {
+        player.currentTime = target;
+        lastPositionRef.current = target;
+      } catch {
+        // ignore
+      }
+    }
+    if (pendingAutoPlayRef.current) {
+      pendingAutoPlayRef.current = false;
+      try {
+        player.play();
+      } catch {
+        // ignore
+      }
+    }
+  }, [player]);
+
+  useEffect(() => {
+    return () => {
+      if (seekFallbackTimerRef.current) clearTimeout(seekFallbackTimerRef.current);
+    };
+  }, []);
+
   async function playSource(next: PlaybackSource, at: number, targetQuality: QualityOption = qualityRef.current, autoPlay = true) {
     currentSourceRef.current = next;
     if (next.kind === "video") tokenExpiresAt.current = next.tokenExpiresAt;
     player.staysActiveInBackground = true;
     player.showNowPlayingNotification = true;
+
+    if (seekFallbackTimerRef.current) {
+      clearTimeout(seekFallbackTimerRef.current);
+      seekFallbackTimerRef.current = null;
+    }
+
+    const seekTarget = Number.isFinite(at) && at > 0 ? at : 0;
+    // Pause before replacing when seeking into a non-zero offset so ExoPlayer/AVPlayer
+    // never briefly plays from 0:00 or discards currentTime before the new HLS manifest is ready.
+    if (seekTarget > 0) {
+      try {
+        player.pause();
+      } catch {
+        // ignore
+      }
+      awaitingNewSourceRef.current = true;
+      pendingSeekRef.current = seekTarget;
+      pendingAutoPlayRef.current = autoPlay;
+      justSeekedToRef.current = null;
+      lastPositionRef.current = seekTarget;
+    } else {
+      awaitingNewSourceRef.current = false;
+      pendingSeekRef.current = null;
+      pendingAutoPlayRef.current = autoPlay;
+      justSeekedToRef.current = null;
+      lastPositionRef.current = 0;
+    }
+
     await player.replaceAsync({
       uri: sourceUrl(next, targetQuality),
       contentType: "hls",
@@ -329,8 +396,21 @@ export default function WatchPlayer(props: Props) {
       },
     });
     applyQualityConstraint(targetQuality);
-    if (at > 0) player.currentTime = at;
-    if (autoPlay) player.play();
+
+    if (seekTarget === 0) {
+      if (autoPlay) {
+        pendingAutoPlayRef.current = false;
+        player.play();
+      }
+    } else {
+      // Safety net in case the native player was already ready without emitting a new loading/sourceLoad event.
+      seekFallbackTimerRef.current = setTimeout(() => {
+        if (pendingSeekRef.current !== null && player.status === "readyToPlay") {
+          awaitingNewSourceRef.current = false;
+          flushPendingSeekAndPlay();
+        }
+      }, 1500);
+    }
   }
 
   async function handleSelectQuality(q: QualityOption) {
@@ -343,11 +423,10 @@ export default function WatchPlayer(props: Props) {
     const activeStage = stageRef.current;
     const isPlayingStage = activeStage === "paid" || activeStage === "free" || activeStage === "preview";
     if (!isPlayingStage || !currentSourceRef.current) {
-      showStorageWarning(`Quality set to ${q === "auto" ? "Auto" : QUALITY_LABELS[q]}`);
       return;
     }
 
-    const pos = player.currentTime;
+    const pos = player.currentTime > 0 ? player.currentTime : lastPositionRef.current;
     const wasPlaying = player.playing;
     setSwitchingQuality(true);
     try {
@@ -362,9 +441,8 @@ export default function WatchPlayer(props: Props) {
           await playSource(res.source, pos, q, wasPlaying);
         }
       }
-      showStorageWarning(`Quality set to ${q === "auto" ? "Auto" : QUALITY_LABELS[q]}`);
     } catch {
-      showStorageWarning(`Quality set to ${q === "auto" ? "Auto" : QUALITY_LABELS[q]}`);
+      // keep playing current source if request fails
     } finally {
       setSwitchingQuality(false);
     }
@@ -394,7 +472,6 @@ export default function WatchPlayer(props: Props) {
       if (result.state === "insufficient") {
         updateBalance(result.balanceMicroMb);
         exitFullscreen();
-        showStorageWarning("⚠️ You are out of storage space. Top up on nesora.org to continue.");
         go("insufficient");
         return;
       }
@@ -403,16 +480,14 @@ export default function WatchPlayer(props: Props) {
         go("error");
         return;
       }
+      const startPos = at ?? result.startAt;
       heartbeatSec.current = result.heartbeatSec;
-      maxPaidSec.current = result.maxPaidSec ?? ((at ?? result.startAt) + result.heartbeatSec);
+      maxPaidSec.current = result.maxPaidSec ?? startPos;
       updateBalance(result.balanceMicroMb);
       seq.current = 0;
       played.current = 0;
       go("paid");
-      showStorageWarning(
-        `Storage space is now being consumed (${props.ratePerMinLabel}/min)`
-      );
-      await playSource(result.source, at ?? result.startAt);
+      await playSource(result.source, startPos);
     } catch {
       setError("Couldn't continue. Check your connection and try again.");
       go("error");
@@ -438,7 +513,7 @@ export default function WatchPlayer(props: Props) {
       }
       sessionId.current = result.sessionId;
       mode.current = result.mode;
-      maxPaidSec.current = freeSec;
+      maxPaidSec.current = result.mode === "TRAILER" ? 0 : freeSec;
 
       // Back after topping up: skip the free part and continue where they were.
       if (options.resumeFrom) {
@@ -460,7 +535,7 @@ export default function WatchPlayer(props: Props) {
   }
 
   async function resumeAfterTopUp() {
-    const at = player.currentTime || resumeAt || null;
+    const at = (player.currentTime > 0 ? player.currentTime : lastPositionRef.current) || resumeAt || null;
     if (sessionId.current) await consent(at);
     else void start({ resumeFrom: at ?? undefined });
   }
@@ -473,22 +548,114 @@ export default function WatchPlayer(props: Props) {
 
   // ---- playback events -----------------------------------------------------
 
+  useEventListener(player, "statusChange", ({ status, error: playerError }) => {
+    if (status === "loading") {
+      awaitingNewSourceRef.current = false;
+    } else if (status === "readyToPlay") {
+      if (!awaitingNewSourceRef.current) {
+        flushPendingSeekAndPlay();
+      }
+    } else if (status === "error") {
+      const s = stageRef.current;
+      if (s === "preview" || s === "paid" || s === "free" || s === "loading") {
+        awaitingNewSourceRef.current = false;
+        pendingSeekRef.current = null;
+        pendingAutoPlayRef.current = false;
+        setError(playerError?.message || "Couldn't load the video stream. Check your connection and try again.");
+        go("error");
+      }
+    }
+  });
+
   useEventListener(player, "timeUpdate", ({ currentTime }) => {
+    // Ignore stale 0:00 updates while a source replacement seek is still pending.
+    if (pendingSeekRef.current !== null || advancingRef.current) return;
+
+    // Guard against ExoPlayer occasionally resetting position back near 0:00 right after a source switch seek.
+    const recentSeek = justSeekedToRef.current;
+    if (recentSeek) {
+      if (Date.now() > recentSeek.until) {
+        justSeekedToRef.current = null;
+      } else if (recentSeek.target >= 5 && currentTime < Math.min(2, recentSeek.target - 3)) {
+        justSeekedToRef.current = null;
+        try {
+          player.currentTime = recentSeek.target;
+          lastPositionRef.current = recentSeek.target;
+        } catch {
+          // ignore
+        }
+        return;
+      } else if (currentTime >= recentSeek.target - 2) {
+        justSeekedToRef.current = null;
+      }
+    }
+
+    if (Number.isFinite(currentTime) && currentTime >= 0) {
+      lastPositionRef.current = currentTime;
+    }
+
     // Backstop for the server-side clip: stop exactly at the end of the free minute.
     if (stageRef.current === "preview" && mode.current === "FIRST_MINUTE" && currentTime >= freeSec - 0.25) {
-      exitFullscreen();
       player.pause();
+      try {
+        player.currentTime = freeSec;
+      } catch {
+        // ignore
+      }
+      exitFullscreen();
       go("prompt");
-      notifyFreeMinuteEnded();
+      return;
+    }
+
+    // Mirror web's handleSeeked: if the viewer drags the native scrubber forward past
+    // already-paid footage, charge the forward jump immediately via /playback/advance.
+    if (stageRef.current === "paid" && currentTime > maxPaidSec.current + heartbeatSec.current + 1) {
+      const id = sessionId.current;
+      if (!id) return;
+      const target = currentTime;
+      advancingRef.current = true;
+      player.pause();
+      api<AdvanceResult>("/playback/advance", {
+        method: "POST",
+        body: { sessionId: id, targetSec: target },
+      })
+        .then((res) => {
+          if (stageRef.current !== "paid") return;
+          if (res.state === "ok") {
+            maxPaidSec.current = Math.max(maxPaidSec.current, res.maxPaidSec);
+            updateBalance(res.balanceMicroMb);
+            player.currentTime = target;
+            lastPositionRef.current = target;
+            player.play();
+          } else if (res.state === "insufficient") {
+            player.currentTime = res.maxPaidSec;
+            lastPositionRef.current = res.maxPaidSec;
+            exitFullscreen();
+            updateBalance(res.balanceMicroMb);
+            remember(res.maxPaidSec);
+            go("insufficient");
+          }
+        })
+        .catch(() => {
+          try {
+            player.currentTime = maxPaidSec.current;
+            lastPositionRef.current = maxPaidSec.current;
+          } catch {
+            // ignore
+          }
+        })
+        .finally(() => {
+          advancingRef.current = false;
+        });
     }
   });
 
   useEventListener(player, "playToEnd", () => {
+    if (pendingSeekRef.current !== null) return;
     const s = stageRef.current;
     if (s === "preview") {
       exitFullscreen();
       go("prompt");
-      notifyFreeMinuteEnded();
     } else if (s === "paid" || s === "free") {
       exitFullscreen();
       remember(null);
@@ -498,6 +665,10 @@ export default function WatchPlayer(props: Props) {
   });
 
   useEventListener(player, "sourceLoad", (payload) => {
+    awaitingNewSourceRef.current = false;
+    if (player.status === "readyToPlay") {
+      flushPendingSeekAndPlay();
+    }
     const tracks = payload.availableVideoTracks ?? player.availableVideoTracks ?? [];
     // Only refresh the full quality list when loading a multi-rendition manifest (not a single-resolution lock).
     if (tracks.length > 1) {
@@ -539,10 +710,13 @@ export default function WatchPlayer(props: Props) {
 
     const tick = setInterval(() => {
       // Only count NEW unwatched seconds beyond already-paid footage — rewinding never counts!
+      const freeFloor = mode.current === "TRAILER" ? 0 : freeSec;
       if (
+        pendingSeekRef.current === null &&
+        !advancingRef.current &&
         player.playing &&
         player.status === "readyToPlay" &&
-        player.currentTime > freeSec &&
+        player.currentTime > freeFloor &&
         player.currentTime > maxPaidSec.current
       ) {
         played.current += 1;
@@ -550,8 +724,8 @@ export default function WatchPlayer(props: Props) {
     }, 1000);
 
     const beat = setInterval(async () => {
-      // CRITICAL: NEVER send heartbeat or count storage when paused or rewound inside already-paid footage!
-      if (!player.playing || player.status !== "readyToPlay") {
+      // CRITICAL: NEVER send heartbeat or count storage when paused, seeking, or rewound inside already-paid footage!
+      if (pendingSeekRef.current !== null || advancingRef.current || !player.playing || player.status !== "readyToPlay") {
         return;
       }
       const needToken = tokenExpiresAt.current - Date.now() < TOKEN_REFRESH_MS;
@@ -563,6 +737,7 @@ export default function WatchPlayer(props: Props) {
       const id = sessionId.current;
       if (!id) return;
       const playedSec = pastPaid ? played.current : 0;
+      const pos = player.currentTime;
       seq.current += 1;
       try {
         const result = await api<HeartbeatResult>("/playback/heartbeat", {
@@ -572,7 +747,7 @@ export default function WatchPlayer(props: Props) {
             seq: seq.current,
             playedSec,
             needToken,
-            positionSec: player.currentTime,
+            positionSec: pos,
             quality: qualityRef.current,
           },
         });
@@ -581,23 +756,22 @@ export default function WatchPlayer(props: Props) {
         if (result.state === "ok") {
           if (result.maxPaidSec !== undefined) maxPaidSec.current = Math.max(maxPaidSec.current, result.maxPaidSec);
           updateBalance(result.balanceMicroMb);
-          if (isFullscreen.current) {
-            showStorageWarning(`⚠️ Consuming space: ${formatStorageDetailed(result.balanceMicroMb)} remaining`);
+          if (result.source) {
+            const refreshPos = player.currentTime > 0 ? player.currentTime : pos;
+            await playSource(result.source, refreshPos); // fresh short-lived token, resumed at exact spot
           }
-          if (result.source) await playSource(result.source, player.currentTime); // fresh short-lived token
         } else if (result.state === "insufficient") {
           player.pause();
           updateBalance(result.balanceMicroMb);
-          remember(player.currentTime);
+          remember(player.currentTime || pos);
           exitFullscreen();
-          showStorageWarning("⚠️ You are out of storage space. Top up on nesora.org to continue.");
           go("insufficient");
         } else {
           // Session was settled or ended (e.g. idle timeout). Pause playback and reset to idle — NEVER auto-restart!
           player.pause();
           exitFullscreen();
           sessionId.current = null;
-          remember(player.currentTime);
+          remember(player.currentTime || pos);
           go("idle");
         }
       } catch {
@@ -644,11 +818,6 @@ export default function WatchPlayer(props: Props) {
           }}
           onFullscreenEnter={() => {
             isFullscreen.current = true;
-            if (stageRef.current === "paid") {
-              showStorageWarning(
-                `⚠️ Storage space is being consumed (${props.ratePerMinLabel}/min) · ${formatStorageDetailed(balanceRef.current)} left`
-              );
-            }
           }}
           onFullscreenExit={() => {
             isFullscreen.current = false;
@@ -749,6 +918,10 @@ export default function WatchPlayer(props: Props) {
       {stage === "prompt" && (
         <View style={[styles.overlay, styles.dim]} accessibilityViewIsModal>
           <View style={styles.card}>
+            <View style={styles.cardBadge}>
+              <AlertCircle size={14} color="#c2490a" />
+              <Text style={styles.cardBadgeText}>Free Preview Ended</Text>
+            </View>
             <Text style={styles.cardTitle}>Free minute exhausted</Text>
             <Text style={styles.cardText}>
               {mode.current === "TRAILER" ? "You've finished the free trailer. " : "You've exhausted your free minute. "}
@@ -758,7 +931,7 @@ export default function WatchPlayer(props: Props) {
             <View style={styles.cardActions}>
               <Button title="Not now" onPress={declineContinue} disabled={busy} size="sm" />
               <Button
-                title={`Continue (${props.ratePerMinLabel}/min)`}
+                title={busy ? "Starting…" : `Continue (${props.ratePerMinLabel}/min)`}
                 variant="accent"
                 onPress={() => consent(null)}
                 loading={busy}
@@ -844,7 +1017,7 @@ function Balance({ value }: { value: string }) {
 const styles = StyleSheet.create({
   player: { width: "100%", maxWidth: "100%", backgroundColor: "#000", overflow: "hidden" },
   player169: { aspectRatio: 16 / 9 },
-  playerTall: { minHeight: 280 },
+  playerTall: { minHeight: 310 },
   badge: { position: "absolute", left: 10, top: 10, backgroundColor: "rgba(0,0,0,0.65)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
   badgeText: { color: "#fff", fontSize: 12, fontWeight: "600" },
   consumingBadge: {
@@ -873,6 +1046,19 @@ const styles = StyleSheet.create({
   play: { width: 68, height: 68, borderRadius: 34, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
   hint: { color: "#fff", fontSize: 13, fontWeight: "600", textShadowColor: "rgba(0,0,0,0.7)", textShadowRadius: 3 },
   card: { width: "100%", maxWidth: 400, backgroundColor: "#212121", borderRadius: 14, padding: 14, gap: 8, alignSelf: "center" },
+  cardBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    backgroundColor: "rgba(194, 73, 10, 0.15)",
+    borderColor: "rgba(194, 73, 10, 0.35)",
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  cardBadgeText: { color: "#c2490a", fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
   cardTitle: { color: "#fff", fontSize: 17, fontWeight: "700" },
   cardText: { color: "#d0d0d0", fontSize: 13, lineHeight: 18, flexShrink: 1 },
   balance: { flexDirection: "row", alignItems: "center", gap: 6 },

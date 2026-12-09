@@ -1,12 +1,12 @@
 // File: nesora-app/src/components/shorts/ShortSlide.tsx
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Dimensions, Platform, Pressable, Share, StyleSheet, Text, ToastAndroid, View } from "react-native";
+import { ActivityIndicator, AppState, Dimensions, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { useEvent } from "expo";
 import { useRouter } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { AlertCircle, EllipsisVertical, MessageSquareText, Play, RotateCcw, RotateCw, Share2, ThumbsUp, Volume2, VolumeX } from "lucide-react-native";
+import { EllipsisVertical, MessageSquareText, Play, RotateCcw, RotateCw, Share2, ThumbsUp, Volume2, VolumeX } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import CommentsSheet from "@/components/comments/CommentsSheet";
 import SubscribeButton from "@/components/feed/SubscribeButton";
@@ -67,6 +67,11 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
     p.loop = true;
     p.muted = muted;
     p.staysActiveInBackground = false;
+    p.bufferOptions = {
+      preferredForwardBufferDuration: 15,
+      minBufferForPlayback: 2,
+      maxBufferBytes: 15 * 1024 * 1024,
+    };
     if (active) p.play();
   });
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
@@ -182,7 +187,12 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
       if (sessionId.current) {
         const id = sessionId.current;
         sessionId.current = null;
-        api("/playback/end", { method: "POST", body: { sessionId: id, positionSec: player.currentTime } }).catch(() => {});
+        api("/playback/end", { method: "POST", body: { sessionId: id, positionSec: player.currentTime } })
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: ["me"] });
+            queryClient.invalidateQueries({ queryKey: ["storage"] });
+          })
+          .catch(() => {});
       }
       stage.current = "idle";
       playedSec.current = 0;
@@ -218,7 +228,12 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
       if (sessionId.current) {
         const id = sessionId.current;
         sessionId.current = null;
-        api("/playback/end", { method: "POST", body: { sessionId: id, positionSec: player.currentTime } }).catch(() => {});
+        api("/playback/end", { method: "POST", body: { sessionId: id, positionSec: player.currentTime } })
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: ["me"] });
+            queryClient.invalidateQueries({ queryKey: ["storage"] });
+          })
+          .catch(() => {});
       }
       stage.current = "idle";
       playedSec.current = 0;
@@ -433,6 +448,9 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
           const ratio = Math.max(0, Math.min(1, x / screenWidth));
           const dur = player.duration || duration || 60;
           const target = ratio * dur;
+          if (target >= 60 && stage.current === "preview" && sessionId.current) {
+            activatePaidShortRef.current();
+          }
           try { player.seekBy(target - player.currentTime); } catch { player.currentTime = target; }
           setCurrentTime(target);
         }}
@@ -442,6 +460,9 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
           const ratio = Math.max(0, Math.min(1, x / screenWidth));
           const dur = player.duration || duration || 60;
           const target = ratio * dur;
+          if (target >= 60 && stage.current === "preview" && sessionId.current) {
+            activatePaidShortRef.current();
+          }
           try { player.seekBy(target - player.currentTime); } catch { player.currentTime = target; }
           setCurrentTime(target);
         }}
