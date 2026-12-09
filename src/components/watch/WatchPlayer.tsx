@@ -820,7 +820,7 @@ export default function WatchPlayer(props: Props) {
                     </Text>
                     <Text style={styles.qualityOptionSub}>{QUALITY_SUBTITLES[q]}</Text>
                   </View>
-                  {quality === q ? <Check size={18} color="#f59e0b" /> : null}
+                  {quality === q ? <Check size={18} color="#c2490a" /> : null}
                 </Pressable>
               ))}
             </ScrollView>
@@ -835,7 +835,7 @@ export default function WatchPlayer(props: Props) {
 function Balance({ value }: { value: string }) {
   return (
     <View style={styles.balance}>
-      <HardDrive size={15} color="#e8834a" />
+      <HardDrive size={15} color="#c2490a" />
       <Text style={styles.balanceText}>You have {formatStorageDetailed(value)}</Text>
     </View>
   );
@@ -852,7 +852,7 @@ const styles = StyleSheet.create({
     left: 10,
     top: 10,
     backgroundColor: "rgba(18, 18, 18, 0.88)",
-    borderColor: "rgba(245, 158, 11, 0.6)",
+    borderColor: "rgba(194, 73, 10, 0.6)",
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 8,
@@ -865,9 +865,9 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: "#f59e0b",
+    backgroundColor: "#c2490a",
   },
-  consumingBadgeText: { color: "#f59e0b", fontSize: 12, fontWeight: "600" },
+  consumingBadgeText: { color: "#c2490a", fontSize: 12, fontWeight: "600" },
   overlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   dim: { backgroundColor: "rgba(0,0,0,0.72)" },
   play: { width: 68, height: 68, borderRadius: 34, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
@@ -938,9 +938,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.04)",
   },
   qualityOptionActive: {
-    backgroundColor: "rgba(245, 158, 11, 0.12)",
+    backgroundColor: "rgba(194, 73, 10, 0.12)",
     borderWidth: 1,
-    borderColor: "rgba(245, 158, 11, 0.4)",
+    borderColor: "rgba(194, 73, 10, 0.4)",
   },
   qualityOptionTextGroup: {
     flex: 1,
@@ -952,7 +952,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   qualityOptionTitleActive: {
-    color: "#f59e0b",
+    color: "#c2490a",
   },
   qualityOptionSub: {
     color: "#a1a1aa",

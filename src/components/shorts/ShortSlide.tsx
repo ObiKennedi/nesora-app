@@ -520,7 +520,7 @@ function ShortOverlay({ short, muted, onToggleMute }: { short: ShortItem; muted:
 
       <View style={[styles.actions, { bottom: insets.bottom + 16 }]}>
         <Action
-          icon={<ThumbsUp size={24} color={liked ? "#f59e0b" : "#fff"} fill={liked ? "#f59e0b" : "transparent"} />}
+          icon={<ThumbsUp size={24} color={liked ? "#c2490a" : "#fff"} fill={liked ? "#c2490a" : "transparent"} />}
           label={likeCount ? formatCount(likeCount) : "Like"}
           onPress={toggleLike}
         />
@@ -610,7 +610,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   promptBadgeText: {
-    color: "#f59e0b",
+    color: "#c2490a",
     fontSize: 11,
     fontWeight: "700",
     textTransform: "uppercase",
@@ -688,7 +688,7 @@ const styles = StyleSheet.create({
   },
   scrubberFill: {
     height: "100%",
-    backgroundColor: "#c2622a",
+    backgroundColor: "#c2490a",
   },
   seekBadge: {
     position: "absolute",

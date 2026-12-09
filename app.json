@@ -83,7 +83,7 @@
       [
         "expo-notifications",
         {
-          "color": "#c2622a"
+          "color": "#c2490a"
         }
       ]
     ],

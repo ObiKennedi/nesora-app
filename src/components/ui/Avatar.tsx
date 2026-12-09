@@ -17,6 +17,6 @@ export default function Avatar({ name, uri, size = 36 }: Props) {
 }
 
 const styles = StyleSheet.create({
-  fallback: { backgroundColor: "#7a3a17", alignItems: "center", justifyContent: "center" },
+  fallback: { backgroundColor: "#9f3906", alignItems: "center", justifyContent: "center" },
   text: { color: "#fff", fontWeight: "600" },
 });
