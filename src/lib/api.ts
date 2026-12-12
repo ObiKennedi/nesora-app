@@ -19,6 +19,8 @@ export class ApiError extends Error {
 
 type Options = { method?: "GET" | "POST" | "DELETE"; body?: unknown; query?: Record<string, string | number | null | undefined> };
 
+let signingOut = false;
+
 export async function api<T>(path: string, { method = "GET", body, query }: Options = {}): Promise<T> {
   const url = new URL(`${API_URL}/api/v1${path}`);
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -45,9 +47,12 @@ export async function api<T>(path: string, { method = "GET", body, query }: Opti
 
   const data = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
   if (!res.ok) {
-    if (res.status === 401) {
-      // Session expired or account suspended → back to the login screen.
-      await authClient.signOut().catch(() => {});
+    if (res.status === 401 && !signingOut) {
+      // Session expired or account suspended → back to the login screen (deduplicated).
+      signingOut = true;
+      await authClient.signOut().catch(() => {}).finally(() => {
+        signingOut = false;
+      });
     }
     throw new ApiError(res.status, data?.error?.code ?? "ERROR", data?.error?.message ?? "Something went wrong. Try again.");
   }

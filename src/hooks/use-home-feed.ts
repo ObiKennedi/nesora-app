@@ -1,5 +1,5 @@
 // File: nesora-app/src/hooks/use-home-feed.ts
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { Category, HomeResponse } from "@/lib/types";
 
@@ -18,5 +18,6 @@ export function useHomeFeed(category: string | null, seed: number) {
     initialPageParam: 0,
     queryFn: ({ pageParam }) => api<HomeResponse>("/feed/home", { query: { category, offset: pageParam, seed } }),
     getNextPageParam: (last) => last.videos.nextOffset ?? undefined,
+    placeholderData: keepPreviousData,
   });
 }

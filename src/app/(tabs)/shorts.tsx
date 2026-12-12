@@ -61,7 +61,13 @@ export default function ShortsScreen() {
   );
 
   return (
-    <View style={styles.root} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
+    <View
+      style={styles.root}
+      onLayout={(e) => {
+        const next = Math.round(e.nativeEvent.layout.height);
+        if (next > 0) setHeight((prev) => (prev === next ? prev : next));
+      }}
+    >
       {focused ? <StatusBar style="light" /> : null}
       {height > 0 && (
         <FlatList

@@ -1,5 +1,5 @@
 // File: nesora-app/src/app/_layout.tsx
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -36,18 +36,24 @@ export default function RootLayout() {
 function RootNavigator() {
   const { scheme, colors } = useTheme();
   const { data: session, isPending } = authClient.useSession();
+  const [bootstrapped, setBootstrapped] = useState(false);
   const signedIn = Boolean(session);
 
+  // Only keep the splash/blank state for the initial boot check.
+  // Never unmount the navigator (blank the screen) on later background session refetches.
   useEffect(() => {
-    if (!isPending) SplashScreen.hideAsync().catch(() => {});
-  }, [isPending]);
+    if (!isPending && !bootstrapped) {
+      setBootstrapped(true);
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [isPending, bootstrapped]);
 
   // A different account (or none) must never see the last user's cached data.
   useEffect(() => {
-    if (!signedIn) queryClient.clear();
-  }, [signedIn, session?.user.id]);
+    if (bootstrapped && !signedIn) queryClient.clear();
+  }, [bootstrapped, signedIn, session?.user.id]);
 
-  if (isPending) return null; // splash screen stays up
+  if (!bootstrapped) return null; // splash screen stays up on first launch only
 
   return (
     <>

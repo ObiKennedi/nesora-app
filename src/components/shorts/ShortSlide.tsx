@@ -77,9 +77,7 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
   const { status } = useEvent(player, "statusChange", { status: player.status });
 
-  // Scrubber & Double-tap Seek state
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  // Double-tap Seek state (scrubber progress lives in its own sub-component so VideoView never re-renders every second)
   const [seekBadge, setSeekBadge] = useState<null | { dir: "rewind" | "forward"; seconds: number }>(null);
   const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapTime = useRef(0);
@@ -102,7 +100,6 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
     } catch {
       player.currentTime = next;
     }
-    setCurrentTime(next);
     setSeekBadge((prev) => ({
       dir: seconds > 0 ? "forward" : "rewind",
       seconds: prev && prev.dir === (seconds > 0 ? "forward" : "rewind") ? prev.seconds + Math.abs(seconds) : Math.abs(seconds),
@@ -290,13 +287,12 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
   }, [active, userPaused, insufficient, status, player]);
 
   // Track playback time: first 60 seconds are free, then seamlessly continue automatically.
+  // Uses refs only (no setState) so VideoView never re-renders every second.
   useEffect(() => {
     if (!active) return;
 
     const timer = setInterval(() => {
       if (!player.playing) return;
-      setCurrentTime(player.currentTime);
-      if (player.duration) setDuration(player.duration);
 
       if (stage.current === "preview") {
         playedSec.current += 1;
@@ -439,39 +435,71 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
         </View>
       ) : null}
 
-      {/* Progress / Scrubber Bar at Bottom */}
-      <View
-        style={styles.scrubberBar}
-        onTouchStart={(e) => {
-          const screenWidth = Dimensions.get("window").width || 380;
-          const x = e.nativeEvent.pageX ?? e.nativeEvent.locationX;
-          const ratio = Math.max(0, Math.min(1, x / screenWidth));
-          const dur = player.duration || duration || 60;
-          const target = ratio * dur;
-          if (target >= 60 && stage.current === "preview" && sessionId.current) {
+      {/* Progress / Scrubber Bar at Bottom (isolated state so VideoView never re-renders every second) */}
+      <ShortScrubber
+        player={player}
+        active={active}
+        onSeekPastFree={() => {
+          if (stage.current === "preview" && sessionId.current) {
             activatePaidShortRef.current();
           }
-          try { player.seekBy(target - player.currentTime); } catch { player.currentTime = target; }
-          setCurrentTime(target);
         }}
-        onTouchMove={(e) => {
-          const screenWidth = Dimensions.get("window").width || 380;
-          const x = e.nativeEvent.pageX ?? e.nativeEvent.locationX;
-          const ratio = Math.max(0, Math.min(1, x / screenWidth));
-          const dur = player.duration || duration || 60;
-          const target = ratio * dur;
-          if (target >= 60 && stage.current === "preview" && sessionId.current) {
-            activatePaidShortRef.current();
-          }
-          try { player.seekBy(target - player.currentTime); } catch { player.currentTime = target; }
-          setCurrentTime(target);
-        }}
-      >
-        <View style={styles.scrubberTrack}>
-          <View style={[styles.scrubberFill, { width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%` }]} />
-        </View>
-      </View>
+      />
     </Pressable>
+  );
+}
+
+function ShortScrubber({
+  player,
+  active,
+  onSeekPastFree,
+}: {
+  player: ReturnType<typeof useVideoPlayer>;
+  active: boolean;
+  onSeekPastFree: () => void;
+}) {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    if (!active) {
+      setProgress(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      if (!player.playing) return;
+      const dur = player.duration;
+      if (dur && dur > 0) {
+        setProgress(Math.max(0, Math.min(100, (player.currentTime / dur) * 100)));
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [active, player]);
+
+  const scrubTo = (pageX: number | undefined, locationX: number) => {
+    const screenWidth = Dimensions.get("window").width || 380;
+    const x = pageX ?? locationX;
+    const ratio = Math.max(0, Math.min(1, x / screenWidth));
+    const dur = player.duration || 60;
+    const target = ratio * dur;
+    if (target >= 60) onSeekPastFree();
+    try {
+      player.seekBy(target - player.currentTime);
+    } catch {
+      player.currentTime = target;
+    }
+    setProgress(ratio * 100);
+  };
+
+  return (
+    <View
+      style={styles.scrubberBar}
+      onTouchStart={(e) => scrubTo(e.nativeEvent.pageX, e.nativeEvent.locationX)}
+      onTouchMove={(e) => scrubTo(e.nativeEvent.pageX, e.nativeEvent.locationX)}
+    >
+      <View style={styles.scrubberTrack}>
+        <View style={[styles.scrubberFill, { width: `${progress}%` }]} />
+      </View>
+    </View>
   );
 }
 

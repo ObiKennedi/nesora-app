@@ -49,18 +49,15 @@ export default function HomeScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <AppHeader />
+      {categories.data?.length ? (
+        <View style={{ backgroundColor: colors.bg }}>
+          <CategoryChips categories={categories.data} selected={category} onSelect={setCategory} />
+        </View>
+      ) : null}
       <FlatList
         data={rows}
         keyExtractor={(row) => (row.type === "video" ? row.video.id : "shelf")}
         renderItem={({ item }) => (item.type === "video" ? <VideoCard video={item.video} /> : <ShortsShelf shorts={item.shorts} />)}
-        ListHeaderComponent={
-          categories.data?.length ? (
-            <View style={{ backgroundColor: colors.bg }}>
-              <CategoryChips categories={categories.data} selected={category} onSelect={setCategory} />
-            </View>
-          ) : undefined
-        }
-        stickyHeaderIndices={categories.data?.length ? [0] : undefined}
         onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}
         onEndReachedThreshold={0.6}
         refreshControl={
