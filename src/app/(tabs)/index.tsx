@@ -5,6 +5,7 @@ import AppHeader from "@/components/AppHeader";
 import CategoryChips from "@/components/feed/CategoryChips";
 import InterestsModal from "@/components/feed/InterestsModal";
 import ShortsShelf from "@/components/feed/ShortsShelf";
+import StoryPreviews from "@/components/feed/StoryPreviews";
 import VideoCard from "@/components/feed/VideoCard";
 import EmptyState from "@/components/feedback/EmptyState";
 import { useCategories, useHomeFeed } from "@/hooks/use-home-feed";
@@ -40,6 +41,8 @@ export default function HomeScreen() {
     return out;
   }, [feed.data]);
 
+  const stories = feed.data?.pages[0]?.stories ?? [];
+
   const handleRefresh = () => {
     setRefreshing(true);
     setSeed(Math.floor(Math.random() * 1_000_000_000));
@@ -58,6 +61,7 @@ export default function HomeScreen() {
         data={rows}
         keyExtractor={(row) => (row.type === "video" ? row.video.id : "shelf")}
         renderItem={({ item }) => (item.type === "video" ? <VideoCard video={item.video} /> : <ShortsShelf shorts={item.shorts} />)}
+        ListHeaderComponent={stories.length ? <StoryPreviews stories={stories} /> : undefined}
         onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}
         onEndReachedThreshold={0.6}
         refreshControl={
@@ -71,7 +75,7 @@ export default function HomeScreen() {
           ) : (
             <EmptyState
               title={category ? "Nothing here yet" : "No videos yet"}
-              text={category ? "No videos in this category yet. Try another one." : "When creators publish, their videos show up here."}
+              text={category ? "No videos in this category yet. Try another one." : "New videos on BumCAST will show up here."}
             />
           )
         }

@@ -34,6 +34,16 @@ export type FeedVideo = {
 
 export type ShortCard = { id: string; title: string; priceKobo?: string; viewCount: number; thumbnailUrl: string | null };
 
+export type StoryPreview = {
+  id: string;
+  title: string;
+  priceKobo?: string;
+  durationSec: number | null;
+  thumbnailUrl: string | null;
+  previewPlaybackId: string | null;
+  previewToken: string | null;
+};
+
 export type Page<T> = { items: T[]; nextOffset: number | null };
 
 export type Category = { id: string; slug: string; name: string; emoji: string | null };
@@ -60,7 +70,7 @@ export type CommentItem = {
 
 export type CommentsPage = { items: CommentItem[]; nextCursor: string | null; total: number };
 
-export type HomeResponse = { videos: Page<FeedVideo>; shorts: ShortCard[] | null };
+export type HomeResponse = { videos: Page<FeedVideo>; shorts: ShortCard[] | null; stories?: StoryPreview[] | null };
 
 // ---- Watch / playback (same shapes as the website's lib/playback-types.ts) ----
 
