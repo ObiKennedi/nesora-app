@@ -48,12 +48,16 @@ export type ShortsLibraryResponse = {
 
 export type StoryPreview = {
   id: string;
+  kind?: "LONG" | "SHORT";
   title: string;
   priceKobo?: string;
   durationSec: number | null;
   thumbnailUrl: string | null;
   previewPlaybackId: string | null;
   previewToken: string | null;
+  watchHref?: string;
+  targetId?: string;
+  targetKind?: "LONG" | "SHORT";
 };
 
 export type Page<T> = { items: T[]; nextOffset: number | null };

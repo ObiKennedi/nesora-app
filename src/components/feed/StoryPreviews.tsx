@@ -170,9 +170,14 @@ function StoryViewerModal({
   };
 
   const watchFullVideo = () => {
-    const targetId = story.id;
+    const targetId = story.targetId ?? story.id;
+    const isShortTarget = story.targetKind === "SHORT";
     onChangeIndex(null);
-    router.push({ pathname: "/watch/[id]", params: { id: targetId } });
+    if (isShortTarget) {
+      router.push({ pathname: "/shorts/[id]" as never, params: { id: targetId } });
+    } else {
+      router.push({ pathname: "/watch/[id]", params: { id: targetId } });
+    }
   };
 
   return (
@@ -241,7 +246,9 @@ function StoryViewerModal({
             style={({ pressed }) => [styles.cta, { opacity: pressed ? 0.85 : 1 }]}
           >
             <Play size={16} color="#fff" fill="#fff" />
-            <Text style={styles.ctaText}>Watch Full Video · {priceLabel}</Text>
+            <Text style={styles.ctaText}>
+              {story.targetKind === "SHORT" ? `Watch Short · ${priceLabel}` : `Watch Full Video · ${priceLabel}`}
+            </Text>
           </Pressable>
         </View>
       </View>
