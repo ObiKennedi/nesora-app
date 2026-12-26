@@ -1,6 +1,6 @@
 // File: nesora-app/src/theme/colors.ts
 // Same palette as the website (component/shell/shell.scss): YouTube-style
-// neutrals with Nesora's terracotta accent.
+// neutrals with BumCAST's emerald green accent.
 
 export const palette = {
   dark: {
@@ -11,13 +11,13 @@ export const palette = {
     border: "#303030",
     text: "#f1f1f1",
     muted: "#aaaaaa",
-    accent: "#c2490a",
-    accentStrong: "#c2490a",
+    accent: "#00bf62",
+    accentStrong: "#00bf62",
     inputBg: "#121212",
     inverseBg: "#f1f1f1",
     inverseText: "#0f0f0f",
-    warmBg: "#2a1d14",
-    warmBorder: "#5a3a20",
+    warmBg: "#0f261a",
+    warmBorder: "#1d5938",
     danger: "#ff8a80",
     success: "#7bd88f",
     scrim: "rgba(0,0,0,0.5)",
@@ -30,13 +30,13 @@ export const palette = {
     border: "#e0e0e0",
     text: "#0f0f0f",
     muted: "#606060",
-    accent: "#c2490a",
-    accentStrong: "#a83c07",
+    accent: "#00bf62",
+    accentStrong: "#00994f",
     inputBg: "#ffffff",
     inverseBg: "#0f0f0f",
     inverseText: "#ffffff",
-    warmBg: "#fdf1e7",
-    warmBorder: "#f0cdb2",
+    warmBg: "#e8f9f0",
+    warmBorder: "#a8e6c5",
     danger: "#c5221f",
     success: "#1e7a3a",
     scrim: "rgba(0,0,0,0.4)",

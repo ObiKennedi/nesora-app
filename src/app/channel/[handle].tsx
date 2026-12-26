@@ -125,8 +125,8 @@ function ChannelHeader({ channel }: { channel: ChannelPage }) {
     const url = `https://nesora.org/@${channel.handle}`;
     try {
       await Share.share({
-        title: `${channel.name} (@${channel.handle}) on Nesora`,
-        message: `${channel.name} on Nesora: ${url}`,
+        title: `${channel.name} (@${channel.handle}) on BumCAST`,
+        message: `${channel.name} on BumCAST: ${url}`,
         url,
       });
     } catch {

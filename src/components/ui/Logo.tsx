@@ -10,32 +10,18 @@ export type LogoProps = {
   suffix?: string;
 };
 
-export default function Logo({ size = 22, style, textStyle, suffix }: LogoProps) {
+export default function Logo({ size = 22, style, suffix }: LogoProps) {
   const { colors } = useTheme();
-  // Icon height matches the cap-height of the typography
-  const iconSize = Math.round(size * 1.05);
+  const imgHeight = Math.round(size * 1.45);
+  const imgWidth = Math.round(imgHeight * (540 / 284));
 
   return (
-    <View style={[styles.container, style]} accessibilityRole="header" accessibilityLabel="Nesora">
+    <View style={[styles.container, style]} accessibilityRole="header" accessibilityLabel="BumCAST">
       <Image
-        source={require("../../../assets/images/icons.png")}
-        style={{ width: iconSize, height: iconSize }}
+        source={require("../../../assets/images/logo.png")}
+        style={{ width: imgWidth, height: imgHeight }}
         contentFit="contain"
       />
-      <Text
-        style={[
-          styles.text,
-          {
-            fontSize: size,
-            letterSpacing: -0.04 * size,
-            color: colors.accent,
-            lineHeight: Math.round(size * 1.15),
-          },
-          textStyle,
-        ]}
-      >
-        esora
-      </Text>
       {suffix ? (
         <View style={[styles.suffixBadge, { backgroundColor: colors.chip, borderColor: colors.border }]}>
           <Text style={[styles.suffixText, { color: colors.text, fontSize: Math.max(10, Math.round(size * 0.45)) }]}>

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Nesora",
+    "name": "BumCAST",
     "slug": "nesora",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -83,7 +83,7 @@
       [
         "expo-notifications",
         {
-          "color": "#c2490a"
+          "color": "#00bf62"
         }
       ]
     ],

@@ -47,7 +47,7 @@ export default function LoginScreen() {
       title="Log in"
       footer={
         <Text style={{ color: colors.muted }}>
-          New to Nesora?{" "}
+          New to BumCAST?{" "}
           <Link href="/signup" style={[styles.link, { color: colors.accent }]}>
             Create an account
           </Link>

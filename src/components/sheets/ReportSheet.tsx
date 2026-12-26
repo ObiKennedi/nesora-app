@@ -60,7 +60,7 @@ export default function ReportSheet({ visible, onClose, target, id }: Props) {
       {done ? (
         <View style={styles.body}>
           <Text style={{ color: colors.muted, lineHeight: 21 }}>
-            Our team will review it. If it breaks Nesora&apos;s rules, we&apos;ll remove it. You can also block the person so you
+            Our team will review it. If it breaks BumCAST&apos;s rules, we&apos;ll remove it. You can also block the person so you
             don&apos;t see their content.
           </Text>
           <Button title="Done" variant="primary" onPress={onClose} />

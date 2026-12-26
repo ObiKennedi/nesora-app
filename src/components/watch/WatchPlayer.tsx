@@ -320,8 +320,8 @@ export default function WatchPlayer(props: Props) {
       uri: sourceUrl(next, targetQuality),
       contentType: "hls",
       metadata: {
-        title: props.title || "Nesora Video",
-        artist: props.channelName || "Nesora",
+        title: props.title || "BumCAST Video",
+        artist: props.channelName || "BumCAST",
         artwork: posterUrl ?? undefined,
       },
     });
@@ -388,7 +388,7 @@ export default function WatchPlayer(props: Props) {
       isPip.current = false;
       Alert.alert(
         "Picture-in-Picture",
-        "Picture-in-Picture requires PiP permission enabled for Nesora in your device settings.",
+        "Picture-in-Picture requires PiP permission enabled for BumCAST in your device settings.",
       );
     }
   }
@@ -742,7 +742,7 @@ export default function WatchPlayer(props: Props) {
         <View style={[styles.overlay, styles.dim]} accessibilityViewIsModal>
           <View style={styles.card}>
             <View style={styles.cardBadge}>
-              <AlertCircle size={14} color="#c2490a" />
+              <AlertCircle size={14} color="#00bf62" />
               <Text style={styles.cardBadgeText}>Free Preview Ended</Text>
             </View>
             <Text style={styles.cardTitle}>Unlock full video</Text>
@@ -830,7 +830,7 @@ export default function WatchPlayer(props: Props) {
                     </Text>
                     <Text style={styles.qualityOptionSub}>{QUALITY_SUBTITLES[q]}</Text>
                   </View>
-                  {quality === q ? <Check size={18} color="#c2490a" /> : null}
+                  {quality === q ? <Check size={18} color="#00bf62" /> : null}
                 </Pressable>
               ))}
             </ScrollView>
@@ -845,7 +845,7 @@ export default function WatchPlayer(props: Props) {
 function Balance({ value }: { value: string }) {
   return (
     <View style={styles.balance}>
-      <Wallet size={15} color="#c2490a" />
+      <Wallet size={15} color="#00bf62" />
       <Text style={styles.balanceText}>Wallet balance: {formatNaira(value)}</Text>
     </View>
   );
@@ -862,7 +862,7 @@ const styles = StyleSheet.create({
     left: 10,
     top: 10,
     backgroundColor: "rgba(18, 18, 18, 0.88)",
-    borderColor: "rgba(194, 73, 10, 0.6)",
+    borderColor: "rgba(0, 191, 98, 0.6)",
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 8,
@@ -875,9 +875,9 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: "#c2490a",
+    backgroundColor: "#00bf62",
   },
-  consumingBadgeText: { color: "#c2490a", fontSize: 12, fontWeight: "600" },
+  consumingBadgeText: { color: "#00bf62", fontSize: 12, fontWeight: "600" },
   overlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   dim: { backgroundColor: "rgba(0,0,0,0.72)" },
   play: { width: 68, height: 68, borderRadius: 34, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
@@ -888,14 +888,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     alignSelf: "flex-start",
     gap: 6,
-    backgroundColor: "rgba(194, 73, 10, 0.15)",
-    borderColor: "rgba(194, 73, 10, 0.35)",
+    backgroundColor: "rgba(0, 191, 98, 0.15)",
+    borderColor: "rgba(0, 191, 98, 0.35)",
     borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  cardBadgeText: { color: "#c2490a", fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
+  cardBadgeText: { color: "#00bf62", fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
   cardTitle: { color: "#fff", fontSize: 17, fontWeight: "700" },
   cardText: { color: "#d0d0d0", fontSize: 13, lineHeight: 18, flexShrink: 1 },
   balance: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -961,9 +961,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.04)",
   },
   qualityOptionActive: {
-    backgroundColor: "rgba(194, 73, 10, 0.12)",
+    backgroundColor: "rgba(0, 191, 98, 0.12)",
     borderWidth: 1,
-    borderColor: "rgba(194, 73, 10, 0.4)",
+    borderColor: "rgba(0, 191, 98, 0.4)",
   },
   qualityOptionTextGroup: {
     flex: 1,
@@ -975,7 +975,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   qualityOptionTitleActive: {
-    color: "#c2490a",
+    color: "#00bf62",
   },
   qualityOptionSub: {
     color: "#a1a1aa",

@@ -301,7 +301,7 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
       ) : null}
       {!unlocked && !showUnlockPrompt && !insufficient ? (
         <View style={styles.previewBadge} pointerEvents="none">
-          <Lock size={12} color="#c2490a" />
+          <Lock size={12} color="#00bf62" />
           <Text style={styles.previewBadgeText}>Preview · {priceLabel}</Text>
         </View>
       ) : null}
@@ -323,7 +323,7 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
       {showUnlockPrompt || insufficient ? (
         <View style={styles.promptOverlay}>
           <View style={styles.promptBadge}>
-            <AlertCircle size={13} color="#c2490a" />
+            <AlertCircle size={13} color="#00bf62" />
             <Text style={styles.promptBadgeText}>{insufficient ? "Insufficient Balance" : "Free Preview Ended"}</Text>
           </View>
           <Text style={styles.promptTitle}>{insufficient ? "Fund your wallet" : `Unlock Short · ${priceLabel}`}</Text>
@@ -508,7 +508,7 @@ function ShortOverlay({ short, muted, onToggleMute }: { short: ShortItem; muted:
 
       <View style={[styles.actions, { bottom: insets.bottom + 16 }]}>
         <Action
-          icon={<ThumbsUp size={24} color={liked ? "#c2490a" : "#fff"} fill={liked ? "#c2490a" : "transparent"} />}
+          icon={<ThumbsUp size={24} color={liked ? "#00bf62" : "#fff"} fill={liked ? "#00bf62" : "transparent"} />}
           label={likeCount ? formatCount(likeCount) : "Like"}
           onPress={toggleLike}
         />
@@ -616,7 +616,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   promptBadgeText: {
-    color: "#c2490a",
+    color: "#00bf62",
     fontSize: 11,
     fontWeight: "700",
     textTransform: "uppercase",
@@ -696,7 +696,7 @@ const styles = StyleSheet.create({
   },
   scrubberFill: {
     height: "100%",
-    backgroundColor: "#c2490a",
+    backgroundColor: "#00bf62",
   },
   seekBadge: {
     position: "absolute",

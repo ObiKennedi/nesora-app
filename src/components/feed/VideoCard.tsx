@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   card: { marginBottom: 20 },
   thumb: { width: "100%", aspectRatio: 16 / 9, justifyContent: "flex-end", alignItems: "flex-end" },
   priceTag: { position: "absolute", left: 8, bottom: 8, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: "rgba(0,0,0,0.8)" },
-  priceTagPaid: { backgroundColor: "#c2490a" },
+  priceTagPaid: { backgroundColor: "#00bf62" },
   priceTagText: { color: "#fff", fontSize: 12, fontWeight: "700" },
   duration: { margin: 8, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: "rgba(0,0,0,0.8)" },
   durationText: { color: "#fff", fontSize: 12, fontWeight: "600" },

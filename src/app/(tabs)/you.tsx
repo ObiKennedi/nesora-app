@@ -37,7 +37,7 @@ export default function YouScreen() {
   function deleteAccount() {
     Alert.alert(
       "Delete your account?",
-      "This permanently deletes your Nesora account, your comments and any storage left in your balance. It can't be undone.",
+      "This permanently deletes your BumCAST account, your comments and any storage left in your balance. It can't be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {

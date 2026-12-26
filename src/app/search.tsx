@@ -36,7 +36,7 @@ export default function SearchScreen() {
               value={text}
               onChangeText={setText}
               onSubmitEditing={() => setQ(text.trim())}
-              placeholder="Search Nesora"
+              placeholder="Search BumCAST"
               placeholderTextColor={colors.muted}
               returnKeyType="search"
               autoFocus
@@ -56,7 +56,7 @@ export default function SearchScreen() {
           q ? (
             <EmptyState title="No results" text={`Nothing matched “${q}”. Try different words.`} />
           ) : (
-            <EmptyState title="Search Nesora" text="Find videos and creators by name." />
+            <EmptyState title="Search BumCAST" text="Find videos by title or keyword." />
           )
         }
       />
