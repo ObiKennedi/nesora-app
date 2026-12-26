@@ -5,19 +5,31 @@ import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius } from "@/theme/colors";
 
+type Props = {
+  label?: string;
+  onBeforePress?: () => boolean;
+};
+
 /**
  * Google sign-in opens the system browser and comes back to nesora://.
- * Needs a development or store build — Expo Go can't receive the nesora:// link.
+ * Server-side Google birthday verification blocks under-18 registrations.
  */
-export default function GoogleButton() {
+export default function GoogleButton({ label = "Continue with Google", onBeforePress }: Props) {
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
 
   async function handlePress() {
+    if (onBeforePress && !onBeforePress()) return;
     setBusy(true);
     try {
       const { error } = await authClient.signIn.social({ provider: "google", callbackURL: "/" });
-      if (error) Alert.alert("Couldn't sign in with Google", authErrorMessage(error));
+      if (error) {
+        const msg =
+          error.code === "unable_to_get_user_info" || error.code === "UNDERAGE_BLOCKED"
+            ? "Registration blocked: BumCAST is strictly for adults 18 and older. Under-18 Google accounts cannot register."
+            : authErrorMessage(error);
+        Alert.alert("Google sign-in blocked", msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -36,7 +48,7 @@ export default function GoogleButton() {
       <View style={styles.g}>
         <Text style={styles.gText}>G</Text>
       </View>
-      <Text style={[styles.label, { color: colors.text }]}>{busy ? "Opening Google…" : "Continue with Google"}</Text>
+      <Text style={[styles.label, { color: colors.text }]}>{busy ? "Opening Google…" : label}</Text>
     </Pressable>
   );
 }

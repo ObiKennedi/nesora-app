@@ -28,7 +28,10 @@ export function authErrorMessage(error: { code?: string; message?: string; statu
     case "PASSWORD_TOO_SHORT":
       return "Password must be at least 8 characters.";
     case "ACCOUNT_SUSPENDED":
-      return "This account has been suspended. Contact support@nesora.org if you think this is a mistake.";
+      return "This account has been suspended. Contact bumcast01@gmail.com if you think this is a mistake.";
+    case "UNDERAGE_BLOCKED":
+    case "unable_to_get_user_info":
+      return "Registration blocked: BumCAST is strictly for adults 18 and older.";
     case "INVALID_ORIGIN":
       return "Security validation failed (untrusted origin). Please reload the app and try again.";
   }

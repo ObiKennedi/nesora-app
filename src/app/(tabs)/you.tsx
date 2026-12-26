@@ -2,7 +2,7 @@
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { ChevronRight, FileText, History, LifeBuoy, LogOut, Scale, Shield, Trash2, Wallet } from "lucide-react-native";
+import { ChevronRight, FileText, History, LifeBuoy, LogOut, Shield, ShieldAlert, Trash2, Wallet } from "lucide-react-native";
 import Button from "@/components/ui/Button";
 import { useMe } from "@/hooks/use-me";
 import { api, ApiError } from "@/lib/api";
@@ -75,29 +75,34 @@ export default function YouScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>More info and support</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Due diligence & support</Text>
         <View style={[styles.list, { borderColor: colors.border }]}>
           <Pressable
-            onPress={() => Linking.openURL("mailto:hello@nesora.com")}
+            onPress={() => Linking.openURL("mailto:bumcast01@gmail.com")}
             style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
             accessibilityRole="button"
           >
             <LifeBuoy size={22} color={colors.text} />
             <View style={styles.rowText}>
               <Text style={[styles.rowTitle, { color: colors.text }]}>Help & Customer Service</Text>
-              <Text style={[styles.rowSub, { color: colors.muted }]}>hello@nesora.com · hello@nesora.org</Text>
+              <Text style={[styles.rowSub, { color: colors.muted }]}>bumcast01@gmail.com</Text>
             </View>
             <ChevronRight size={20} color={colors.muted} />
           </Pressable>
+          <Row
+            icon={<ShieldAlert size={22} color={colors.text} />}
+            title="Parental Control"
+            onPress={() => openOnWeb("/parental-controls")}
+          />
           <Row
             icon={<FileText size={22} color={colors.text} />}
             title="Terms of Service"
             onPress={() => openOnWeb("/terms")}
           />
           <Row
-            icon={<Scale size={22} color={colors.text} />}
-            title="Copyright & Intellectual Property"
-            onPress={() => openOnWeb("/copyright")}
+            icon={<Trash2 size={22} color={colors.text} />}
+            title="Content Removal"
+            onPress={() => openOnWeb("/content-removal")}
           />
           <Row
             icon={<Shield size={22} color={colors.text} />}

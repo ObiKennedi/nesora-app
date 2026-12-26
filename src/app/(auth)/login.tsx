@@ -1,6 +1,6 @@
 // File: nesora-app/src/app/(auth)/login.tsx
 import { useRef, useState } from "react";
-import { StyleSheet, Text, type TextInputInstance } from "react-native";
+import { Pressable, StyleSheet, Text, View, type TextInputInstance } from "react-native";
 import { Link } from "expo-router";
 import AuthScreen from "@/components/auth/AuthScreen";
 import Divider from "@/components/auth/Divider";
@@ -9,6 +9,7 @@ import Button from "@/components/ui/Button";
 import TextField from "@/components/ui/TextField";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { API_URL } from "@/lib/config";
+import { openOnWeb } from "@/lib/handoff";
 import { useTheme } from "@/theme/ThemeProvider";
 
 export default function LoginScreen() {
@@ -46,12 +47,31 @@ export default function LoginScreen() {
     <AuthScreen
       title="Log in"
       footer={
-        <Text style={{ color: colors.muted }}>
-          New to BumCAST?{" "}
-          <Link href="/signup" style={[styles.link, { color: colors.accent }]}>
-            Create an account
-          </Link>
-        </Text>
+        <View style={styles.footerWrap}>
+          <Text style={{ color: colors.muted }}>
+            New to BumCAST?{" "}
+            <Link href="/signup" style={[styles.link, { color: colors.accent }]}>
+              Create an account
+            </Link>
+          </Text>
+          <Text style={[styles.ageNote, { color: colors.muted }]}>
+            18+ Adults Only · Under-18 Google registrations are blocked.
+          </Text>
+          <View style={styles.legalRow}>
+            <Pressable onPress={() => openOnWeb("/parental-controls")}>
+              <Text style={[styles.legalLink, { color: colors.muted }]}>Parental Control</Text>
+            </Pressable>
+            <Pressable onPress={() => openOnWeb("/terms")}>
+              <Text style={[styles.legalLink, { color: colors.muted }]}>Terms</Text>
+            </Pressable>
+            <Pressable onPress={() => openOnWeb("/content-removal")}>
+              <Text style={[styles.legalLink, { color: colors.muted }]}>Content Removal</Text>
+            </Pressable>
+            <Pressable onPress={() => openOnWeb("/privacy")}>
+              <Text style={[styles.legalLink, { color: colors.muted }]}>Privacy</Text>
+            </Pressable>
+          </View>
+        </View>
       }
     >
       <GoogleButton />
@@ -90,4 +110,8 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   link: { fontWeight: "600" },
   center: { textAlign: "center" },
+  footerWrap: { alignItems: "center", gap: 10 },
+  ageNote: { fontSize: 12, textAlign: "center" },
+  legalRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 12 },
+  legalLink: { fontSize: 12, textDecorationLine: "underline" },
 });
