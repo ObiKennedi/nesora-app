@@ -2,16 +2,16 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Search, Wallet } from "lucide-react-native";
+import { Plus, Search, Wallet } from "lucide-react-native";
 import Logo from "@/components/ui/Logo";
 import { useMe } from "@/hooks/use-me";
 import { formatNaira } from "@/lib/format";
+import { openOnWeb } from "@/lib/handoff";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius } from "@/theme/colors";
 
 /**
- * Top bar like the website: logo · wallet balance · search.
- * Tapping wallet opens the Wallet balance & history screen.
+ * Top bar: logo · wallet balance · + (fund wallet) · search.
  */
 export default function AppHeader() {
   const { colors } = useTheme();
@@ -42,6 +42,15 @@ export default function AppHeader() {
             {walletText}
           </Text>
         </Pressable>
+        <Pressable
+          onPress={() => openOnWeb("/storage")}
+          accessibilityRole="button"
+          accessibilityLabel="Fund wallet"
+          hitSlop={4}
+          style={({ pressed }) => [styles.plusBtn, { backgroundColor: colors.chip, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Plus size={19} color={colors.text} strokeWidth={2.4} />
+        </Pressable>
         <Pressable onPress={() => router.push("/search")} style={styles.icon} accessibilityRole="button" accessibilityLabel="Search" hitSlop={4}>
           <Search size={21} color={colors.text} />
         </Pressable>
@@ -55,8 +64,9 @@ const styles = StyleSheet.create({
   logoWrap: { flexShrink: 0 },
   end: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6 },
   pill: { flexDirection: "row", alignItems: "center", gap: 5, height: 32, paddingHorizontal: 10, borderRadius: radius.pill },
-  storagePill: { flexShrink: 1, minWidth: 0, maxWidth: 160 },
+  storagePill: { flexShrink: 1, minWidth: 0, maxWidth: 132 },
   pillText: { fontSize: 13, fontWeight: "600" },
   storageText: { flexShrink: 1 },
+  plusBtn: { width: 32, height: 32, borderRadius: 16, flexShrink: 0, alignItems: "center", justifyContent: "center" },
   icon: { width: 36, height: 36, flexShrink: 0, alignItems: "center", justifyContent: "center" },
 });

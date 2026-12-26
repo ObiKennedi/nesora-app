@@ -34,6 +34,18 @@ export type FeedVideo = {
 
 export type ShortCard = { id: string; title: string; priceKobo?: string; viewCount: number; thumbnailUrl: string | null };
 
+export type ShortsLibraryRow = {
+  id: string;
+  slug: string | null;
+  title: string;
+  items: ShortCard[];
+};
+
+export type ShortsLibraryResponse = {
+  rows: ShortsLibraryRow[];
+  gridItems: ShortCard[];
+};
+
 export type StoryPreview = {
   id: string;
   title: string;

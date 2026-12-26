@@ -14,9 +14,12 @@ import { ApiError } from "@/lib/api";
 import type { FeedVideo, ShortCard } from "@/lib/types";
 import { useTheme } from "@/theme/ThemeProvider";
 
-type Row = { type: "video"; video: FeedVideo } | { type: "shelf"; shorts: ShortCard[] };
+type Row =
+  | { type: "video"; key: string; video: FeedVideo }
+  | { type: "shelf"; key: string; shorts: ShortCard[] };
 
-const SHELF_AFTER = 3; // the Shorts shelf sits after the third video, like the website
+const LAYER_EVERY = 2; // 2 long videos -> row of Shorts -> 2 long videos
+const SHORTS_PER_ROW = 6;
 
 export default function HomeScreen() {
   const { colors } = useTheme();
@@ -35,9 +38,27 @@ export default function HomeScreen() {
       seen.add(v.id);
       return true;
     });
+
     const shorts = feed.data?.pages[0]?.shorts ?? [];
-    const out: Row[] = videos.map((video) => ({ type: "video", video }));
-    if (shorts.length) out.splice(Math.min(SHELF_AFTER, out.length), 0, { type: "shelf", shorts });
+    const shortChunks: ShortCard[][] = [];
+    for (let i = 0; i < shorts.length; i += SHORTS_PER_ROW) {
+      shortChunks.push(shorts.slice(i, i + SHORTS_PER_ROW));
+    }
+
+    const out: Row[] = [];
+    let chunkCursor = 0;
+    videos.forEach((video, idx) => {
+      out.push({ type: "video", key: video.id, video });
+      if ((idx + 1) % LAYER_EVERY === 0 && chunkCursor < shortChunks.length) {
+        out.push({ type: "shelf", key: `shelf-${chunkCursor}`, shorts: shortChunks[chunkCursor] });
+        chunkCursor += 1;
+      }
+    });
+
+    if (videos.length < LAYER_EVERY && shortChunks.length > 0) {
+      out.push({ type: "shelf", key: "shelf-0", shorts: shortChunks[0] });
+    }
+
     return out;
   }, [feed.data]);
 
@@ -59,7 +80,7 @@ export default function HomeScreen() {
       ) : null}
       <FlatList
         data={rows}
-        keyExtractor={(row) => (row.type === "video" ? row.video.id : "shelf")}
+        keyExtractor={(row) => row.key}
         renderItem={({ item }) => (item.type === "video" ? <VideoCard video={item.video} /> : <ShortsShelf shorts={item.shorts} />)}
         ListHeaderComponent={stories.length ? <StoryPreviews stories={stories} /> : undefined}
         onEndReached={() => feed.hasNextPage && !feed.isFetchingNextPage && feed.fetchNextPage()}

@@ -1,13 +1,11 @@
 // File: nesora-app/src/app/(tabs)/_layout.tsx
-import { Pressable, StyleSheet, View } from "react-native";
 import { Tabs } from "expo-router/tabs";
-import { House, Plus, Settings, Zap } from "lucide-react-native";
-import { openOnWeb } from "@/lib/handoff";
+import { House, Settings, Zap } from "lucide-react-native";
 import { useTheme } from "@/theme/ThemeProvider";
 
-// Home · Shorts · + (fund wallet on the website) · Account — same as the website.
+// Home · Shorts · Account (+ fund wallet button lives in the top header bar).
 export default function TabsLayout() {
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
 
   return (
     <Tabs
@@ -32,28 +30,12 @@ export default function TabsLayout() {
         options={{
           title: "Shorts",
           tabBarIcon: ({ focused, color }) => <Zap size={24} color={color} strokeWidth={focused ? 2.4 : 1.8} />,
-          tabBarStyle: { backgroundColor: scheme === "dark" ? colors.bg : "#0f0f0f", borderTopColor: "#272727" },
-          tabBarActiveTintColor: "#ffffff",
-          tabBarInactiveTintColor: "#ffffff",
         }}
       />
       <Tabs.Screen
         name="buy"
         options={{
-          title: "Fund wallet",
-          tabBarLabel: () => null,
-          tabBarButton: () => (
-            <View style={styles.plusWrap}>
-              <Pressable
-                onPress={() => openOnWeb("/storage")}
-                accessibilityRole="button"
-                accessibilityLabel="Fund wallet on nesora.org"
-                style={({ pressed }) => [styles.plus, { backgroundColor: colors.chip, opacity: pressed ? 0.7 : 1 }]}
-              >
-                <Plus size={26} color={colors.text} />
-              </Pressable>
-            </View>
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen
@@ -72,8 +54,3 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  plusWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
-  plus: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-});
