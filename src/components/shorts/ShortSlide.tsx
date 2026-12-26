@@ -6,7 +6,7 @@ import { Image } from "expo-image";
 import { useEvent } from "expo";
 import { useRouter } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { EllipsisVertical, MessageSquareText, Play, RotateCcw, RotateCw, Share2, ThumbsUp, Volume2, VolumeX } from "lucide-react-native";
+import { AlertCircle, EllipsisVertical, Lock, MessageSquareText, Play, RotateCcw, RotateCw, Share2, ThumbsUp, Volume2, VolumeX } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import CommentsSheet from "@/components/comments/CommentsSheet";
 import SubscribeButton from "@/components/feed/SubscribeButton";
@@ -16,10 +16,12 @@ import Button from "@/components/ui/Button";
 import { useContentMenu } from "@/hooks/use-content-menu";
 import { api } from "@/lib/api";
 import { API_URL } from "@/lib/config";
-import { formatCount, formatStorage } from "@/lib/format";
+import { formatCount, formatNaira, formatPrice } from "@/lib/format";
 import { openOnWeb } from "@/lib/handoff";
 import { publicStream } from "@/lib/mux";
-import type { ConsentResult, HeartbeatResult, Me, ShortItem, StartResult } from "@/lib/types";
+import type { BuyResult, Me, ShortItem } from "@/lib/types";
+
+const SHORT_PREVIEW_SEC = 15;
 
 type Props = {
   short: ShortItem;
@@ -51,17 +53,21 @@ export default memo(ShortSlide);
 
 function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boolean; muted: boolean }) {
   const queryClient = useQueryClient();
+  const priceKobo = Number(short.priceKobo ?? 0);
+  const isPaidShort = priceKobo > 0;
+  const priceLabel = formatPrice(priceKobo);
+
   const [userPaused, setUserPaused] = useState(false);
+  const [unlocked, setUnlocked] = useState(!isPaidShort || Boolean(short.isPurchased) || short.isOwn);
+  const [showUnlockPrompt, setShowUnlockPrompt] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [insufficient, setInsufficient] = useState(false);
+  const [walletBalance, setWalletBalance] = useState<string | null>(null);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
   const [hasRendered, setHasRendered] = useState(false);
   const viewed = useRef(false);
-
-  // Metering session state
-  const sessionId = useRef<string | null>(null);
-  const stage = useRef<"idle" | "loading" | "free" | "preview" | "activating" | "paid" | "insufficient">("idle");
-  const playedSec = useRef(0);
-  const maxPaidSec = useRef(60);
-  const seq = useRef(0);
+  const unlockedRef = useRef(unlocked);
+  unlockedRef.current = unlocked;
 
   const player = useVideoPlayer(publicStream(short.playbackId), (p) => {
     p.loop = true;
@@ -83,16 +89,24 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
   const lastTapTime = useRef(0);
   const singleTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const playedSinceBeat = useRef(0);
-
-  const activatePaidShortRef = useRef<() => void>(() => {});
+  const triggerPreviewPrompt = useCallback(() => {
+    player.pause();
+    try {
+      player.currentTime = SHORT_PREVIEW_SEC;
+    } catch {
+      // ignore
+    }
+    setUserPaused(true);
+    setShowUnlockPrompt(true);
+  }, [player]);
 
   const seekBy = useCallback((seconds: number) => {
     const dur = player.duration || 60;
     const next = Math.max(0, Math.min(dur, player.currentTime + seconds));
 
-    if (next >= 60 && stage.current === "preview" && sessionId.current) {
-      activatePaidShortRef.current();
+    if (!unlockedRef.current && next >= SHORT_PREVIEW_SEC) {
+      triggerPreviewPrompt();
+      return;
     }
 
     try {
@@ -106,10 +120,10 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
     }));
     if (seekTimer.current) clearTimeout(seekTimer.current);
     seekTimer.current = setTimeout(() => setSeekBadge(null), 800);
-  }, [player]);
+  }, [player, triggerPreviewPrompt]);
 
   const handlePress = useCallback((e: any) => {
-    if (insufficient) return;
+    if (showUnlockPrompt || insufficient) return;
     const now = Date.now();
     const screenWidth = Dimensions.get("window").width || 380;
     const x = e.nativeEvent?.pageX ?? e.nativeEvent?.locationX ?? (screenWidth / 2);
@@ -136,7 +150,7 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
         singleTapTimer.current = null;
       }, 300);
     }
-  }, [insufficient, seekBy]);
+  }, [showUnlockPrompt, insufficient, seekBy]);
 
   // Pause playback when app is not active (background / lock screen)
   useEffect(() => {
@@ -150,14 +164,14 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
   }, [player]);
 
   const updateBalance = useCallback(
-    (newBalance: string) => {
+    (newBalanceKobo: string) => {
       queryClient.setQueryData<Me>(["me"], (old) => {
         if (!old) return old;
         return {
           ...old,
           storage: {
-            balanceMicroMb: newBalance,
-            label: formatStorage(newBalance),
+            balanceMicroMb: newBalanceKobo,
+            label: formatNaira(newBalanceKobo),
           },
         };
       });
@@ -171,200 +185,86 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
   }, [isPlaying]);
 
   useEffect(() => {
-    if (!active) setHasRendered(false);
+    if (!active) {
+      setHasRendered(false);
+      setShowUnlockPrompt(false);
+      setInsufficient(false);
+      setUnlockError(null);
+    }
   }, [active]);
 
   useEffect(() => {
     player.muted = muted;
   }, [player, muted]);
 
-  // Session lifecycle when active / inactive
-  useEffect(() => {
-    if (!active) {
-      if (sessionId.current) {
-        const id = sessionId.current;
-        sessionId.current = null;
-        api("/playback/end", { method: "POST", body: { sessionId: id, positionSec: player.currentTime } })
-          .then(() => {
-            queryClient.invalidateQueries({ queryKey: ["me"] });
-            queryClient.invalidateQueries({ queryKey: ["storage"] });
-          })
-          .catch(() => {});
-      }
-      stage.current = "idle";
-      playedSec.current = 0;
-      playedSinceBeat.current = 0;
-      maxPaidSec.current = 60;
-      seq.current = 0;
-      setInsufficient(false);
-      return;
-    }
-
-    let cancelled = false;
-    async function initSession() {
-      try {
-        const res = await api<StartResult>("/playback/start", { method: "POST", body: { videoId: short.id } });
-        if (cancelled) return;
-        if (res.stage === "free") {
-          stage.current = "free";
-          return;
-        }
-        if (res.stage === "preview") {
-          stage.current = "preview";
-          sessionId.current = res.sessionId;
-          maxPaidSec.current = res.mode === "FIRST_MINUTE" ? res.freeSec : 60;
-        }
-      } catch {
-        // network fallback
-      }
-    }
-    void initSession();
-
-    return () => {
-      cancelled = true;
-      if (sessionId.current) {
-        const id = sessionId.current;
-        sessionId.current = null;
-        api("/playback/end", { method: "POST", body: { sessionId: id, positionSec: player.currentTime } })
-          .then(() => {
-            queryClient.invalidateQueries({ queryKey: ["me"] });
-            queryClient.invalidateQueries({ queryKey: ["storage"] });
-          })
-          .catch(() => {});
-      }
-      stage.current = "idle";
-      playedSec.current = 0;
-      playedSinceBeat.current = 0;
-      maxPaidSec.current = 60;
-      seq.current = 0;
-    };
-  }, [active, short.id, player]);
-
-  // Automatically continue Shorts past 1 minute without pausing or showing any prompt/toast.
-  const activatePaidShort = useCallback(async () => {
-    const id = sessionId.current;
-    if (!id || stage.current !== "preview") return;
-    stage.current = "activating";
+  const handleUnlockShort = useCallback(async () => {
+    if (unlocking) return;
+    setUnlocking(true);
+    setUnlockError(null);
     try {
-      const res = await api<ConsentResult>("/playback/consent", { method: "POST", body: { sessionId: id } });
+      const res = await api<BuyResult>("/playback/buy", { method: "POST", body: { videoId: short.id } });
       if (res.state === "ok") {
-        stage.current = "paid";
-        if (res.maxPaidSec !== undefined) maxPaidSec.current = Math.max(maxPaidSec.current, res.maxPaidSec);
         updateBalance(res.balanceMicroMb);
+        setUnlocked(true);
+        unlockedRef.current = true;
+        setShowUnlockPrompt(false);
+        setInsufficient(false);
+        setUserPaused(false);
+        player.play();
       } else if (res.state === "insufficient") {
-        stage.current = "insufficient";
-        player.pause();
-        setUserPaused(true);
+        setWalletBalance(res.balanceMicroMb);
         setInsufficient(true);
-        updateBalance(res.balanceMicroMb);
       } else {
-        stage.current = "idle";
+        setUnlockError("Couldn't unlock this Short right now. Try again.");
       }
     } catch {
-      stage.current = "preview";
+      setUnlockError("Check your connection and try again.");
+    } finally {
+      setUnlocking(false);
     }
-  }, [player, updateBalance]);
-
-  activatePaidShortRef.current = () => {
-    void activatePaidShort();
-  };
+  }, [short.id, unlocking, updateBalance, player]);
 
   // Play the visible Short, pause and rewind the rest.
   useEffect(() => {
-    if (active && !userPaused && !insufficient) player.play();
+    if (active && !userPaused && !showUnlockPrompt && !insufficient) player.play();
     else player.pause();
     if (!active) {
       player.currentTime = 0;
       setUserPaused(false);
     }
-  }, [active, userPaused, insufficient, player]);
+  }, [active, userPaused, showUnlockPrompt, insufficient, player]);
 
   // When player finishes buffering and is ready, trigger playback if active
   useEffect(() => {
-    if (active && !userPaused && !insufficient && status === "readyToPlay" && !player.playing) {
+    if (active && !userPaused && !showUnlockPrompt && !insufficient && status === "readyToPlay" && !player.playing) {
       player.play();
     }
-  }, [active, userPaused, insufficient, status, player]);
+  }, [active, userPaused, showUnlockPrompt, insufficient, status, player]);
 
-  // Track playback time: first 60 seconds are free, then seamlessly continue automatically.
-  // Uses refs only (no setState) so VideoView never re-renders every second.
+  // Enforce 15-second free preview for paid Shorts (refs only so VideoView never re-renders every second).
   useEffect(() => {
-    if (!active) return;
+    if (!active || unlocked) return;
 
     const timer = setInterval(() => {
       if (!player.playing) return;
-
-      if (stage.current === "preview") {
-        playedSec.current += 1;
-        if (player.currentTime >= 60) {
-          void activatePaidShort();
-        }
-      } else if (stage.current === "paid") {
-        if (player.currentTime > maxPaidSec.current) {
-          playedSinceBeat.current += 1;
-        }
+      if (player.currentTime >= SHORT_PREVIEW_SEC - 0.2) {
+        triggerPreviewPrompt();
       }
-    }, 1000);
+    }, 250);
 
     return () => clearInterval(timer);
-  }, [active, player, activatePaidShort]);
+  }, [active, unlocked, player, triggerPreviewPrompt]);
 
-  // Heartbeat loop every 15 seconds while stage is "paid" (0.01 MB / min)
-  // ONLY counts new footage beyond already-paid position (rewinding never double-counts).
-  useEffect(() => {
-    if (!active) return;
-
-    const beatTimer = setInterval(async () => {
-      if (stage.current !== "paid") return;
-      const id = sessionId.current;
-      if (!id || !player.playing || playedSinceBeat.current === 0 || player.currentTime <= maxPaidSec.current) return;
-
-      const sec = playedSinceBeat.current;
-      seq.current += 1;
-      try {
-        const res = await api<HeartbeatResult>("/playback/heartbeat", {
-          method: "POST",
-          body: {
-            sessionId: id,
-            seq: seq.current,
-            playedSec: sec,
-            needToken: false,
-            positionSec: player.currentTime,
-          },
-        });
-        playedSinceBeat.current = Math.max(0, playedSinceBeat.current - sec);
-
-        if (res.state === "ok") {
-          if (res.maxPaidSec !== undefined) maxPaidSec.current = Math.max(maxPaidSec.current, res.maxPaidSec);
-          updateBalance(res.balanceMicroMb);
-        } else if (res.state === "insufficient") {
-          stage.current = "insufficient";
-          player.pause();
-          setUserPaused(true);
-          setInsufficient(true);
-          updateBalance(res.balanceMicroMb);
-        } else {
-          stage.current = "idle";
-          player.pause();
-          setUserPaused(true);
-        }
-      } catch {
-        seq.current -= 1;
-      }
-    }, 15000);
-
-    return () => clearInterval(beatTimer);
-  }, [active, player, updateBalance]);
-
-  // Handle app lifecycle: ensure playing resumes if foregrounded
+  // Handle app lifecycle: ensure playing resumes if foregrounded (and refresh balance after funding)
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
-        if (active && !userPaused && !insufficient && !player.playing) player.play();
+        queryClient.invalidateQueries({ queryKey: ["me"] });
+        if (active && !userPaused && !showUnlockPrompt && !insufficient && !player.playing) player.play();
       }
     });
     return () => sub.remove();
-  }, [active, userPaused, insufficient, player]);
+  }, [active, userPaused, showUnlockPrompt, insufficient, player, queryClient]);
 
   // Count a view once it has played for 2 seconds.
   useEffect(() => {
@@ -399,7 +299,13 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
           <ActivityIndicator color="#fff" size="small" />
         </View>
       ) : null}
-      {!isPlaying && userPaused && !insufficient ? (
+      {!unlocked && !showUnlockPrompt && !insufficient ? (
+        <View style={styles.previewBadge} pointerEvents="none">
+          <Lock size={12} color="#c2490a" />
+          <Text style={styles.previewBadgeText}>Preview · {priceLabel}</Text>
+        </View>
+      ) : null}
+      {!isPlaying && userPaused && !showUnlockPrompt && !insufficient ? (
         <View style={styles.pausedControls} pointerEvents="box-none">
           <Pressable style={styles.pausedBtn} onPress={() => seekBy(-10)} hitSlop={12} accessibilityLabel="Rewind 10 seconds">
             <RotateCcw size={22} color="#fff" />
@@ -414,17 +320,48 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
           </Pressable>
         </View>
       ) : null}
-      {insufficient ? (
-        <View style={styles.insufficientOverlay}>
-          <Text style={styles.insufficientTitle}>Out of storage space</Text>
-          <Text style={styles.insufficientSub}>Top up on nesora.org to keep watching.</Text>
-          <Button
-            title="Buy storage on nesora.org"
-            variant="accent"
-            size="sm"
-            onPress={() => openOnWeb("/storage")}
-            style={{ marginTop: 8 }}
-          />
+      {showUnlockPrompt || insufficient ? (
+        <View style={styles.promptOverlay}>
+          <View style={styles.promptBadge}>
+            <AlertCircle size={13} color="#c2490a" />
+            <Text style={styles.promptBadgeText}>{insufficient ? "Insufficient Balance" : "Free Preview Ended"}</Text>
+          </View>
+          <Text style={styles.promptTitle}>{insufficient ? "Fund your wallet" : `Unlock Short · ${priceLabel}`}</Text>
+          <Text style={styles.promptSub}>
+            {insufficient
+              ? `You need ${priceLabel} to unlock this Short.${walletBalance !== null ? ` Current balance: ${formatNaira(walletBalance)}.` : ""}`
+              : `Your ${SHORT_PREVIEW_SEC}-second free preview has ended. Unlock permanent access from your wallet.`}
+          </Text>
+          {unlockError ? <Text style={[styles.promptSub, { color: "#ff8a80", marginBottom: 8 }]}>{unlockError}</Text> : null}
+          <View style={styles.promptActions}>
+            {insufficient ? (
+              <>
+                <Button title={unlocking ? "Checking…" : "I've funded"} size="sm" onPress={handleUnlockShort} disabled={unlocking} />
+                <Button title="Fund wallet" variant="accent" size="sm" onPress={() => openOnWeb("/storage")} />
+              </>
+            ) : (
+              <>
+                <Button
+                  title="Replay"
+                  size="sm"
+                  onPress={() => {
+                    setShowUnlockPrompt(false);
+                    setUserPaused(false);
+                    player.currentTime = 0;
+                    player.play();
+                  }}
+                  disabled={unlocking}
+                />
+                <Button
+                  title={unlocking ? "Unlocking…" : `Unlock ${priceLabel}`}
+                  variant="accent"
+                  size="sm"
+                  loading={unlocking}
+                  onPress={handleUnlockShort}
+                />
+              </>
+            )}
+          </View>
         </View>
       ) : null}
       {/* Double-tap Seek Feedback */}
@@ -439,11 +376,8 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
       <ShortScrubber
         player={player}
         active={active}
-        onSeekPastFree={() => {
-          if (stage.current === "preview" && sessionId.current) {
-            activatePaidShortRef.current();
-          }
-        }}
+        locked={!unlocked}
+        onSeekPastFree={triggerPreviewPrompt}
       />
     </Pressable>
   );
@@ -452,10 +386,12 @@ function ShortPlayer({ short, active, muted }: { short: ShortItem; active: boole
 function ShortScrubber({
   player,
   active,
+  locked,
   onSeekPastFree,
 }: {
   player: ReturnType<typeof useVideoPlayer>;
   active: boolean;
+  locked: boolean;
   onSeekPastFree: () => void;
 }) {
   const [progress, setProgress] = useState(0);
@@ -481,7 +417,10 @@ function ShortScrubber({
     const ratio = Math.max(0, Math.min(1, x / screenWidth));
     const dur = player.duration || 60;
     const target = ratio * dur;
-    if (target >= 60) onSeekPastFree();
+    if (locked && target >= SHORT_PREVIEW_SEC) {
+      onSeekPastFree();
+      return;
+    }
     try {
       player.seekBy(target - player.currentTime);
     } catch {
@@ -634,6 +573,24 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   loadingCenter: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
+  previewBadge: {
+    position: "absolute",
+    top: 100,
+    left: 14,
+    zIndex: 15,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(0,0,0,0.68)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  previewBadgeText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
+  },
   promptOverlay: {
     position: "absolute",
     top: 0,
@@ -681,6 +638,8 @@ const styles = StyleSheet.create({
   },
   promptActions: {
     flexDirection: "row",
+    justifyContent: "center",
+    flexWrap: "wrap",
     gap: 10,
     width: "100%",
     maxWidth: 280,

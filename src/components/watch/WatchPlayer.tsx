@@ -4,14 +4,14 @@ import { ActivityIndicator, Alert, AppState, Modal, Pressable, ScrollView, Style
 import { Image } from "expo-image";
 import { useEventListener } from "expo";
 import { isPictureInPictureSupported, useVideoPlayer, VideoView } from "expo-video";
-import { AlertCircle, Check, HardDrive, PictureInPicture2, Play, RotateCcw, RotateCw, Settings } from "lucide-react-native";
+import { AlertCircle, Check, PictureInPicture2, Play, RotateCcw, RotateCw, Settings, Wallet } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import Button from "@/components/ui/Button";
 import { api } from "@/lib/api";
-import { formatDuration, formatStorage, formatStorageDetailed } from "@/lib/format";
+import { formatDuration, formatNaira } from "@/lib/format";
 import { openOnWeb } from "@/lib/handoff";
 import { publicStream, signedStream } from "@/lib/mux";
-import type { AdvanceResult, ConsentResult, HeartbeatResult, Me, PlaybackQuality, PlaybackSource, QualityResult, StartResult } from "@/lib/types";
+import type { BuyResult, ConsentResult, Me, PlaybackQuality, PlaybackSource, QualityResult, StartResult } from "@/lib/types";
 
 export type QualityOption = PlaybackQuality;
 
@@ -88,10 +88,9 @@ type Props = {
   isFree: boolean;
   isPaidWatch?: boolean;
   freeSec: number;
-  ratePerMinLabel: string;
-  pricePerHourLabel: string;
-  fullCostLabel?: string;
-  initialBalanceMicroMb: string;
+  priceKobo: string;
+  priceLabel: string;
+  initialBalanceKobo: string;
 };
 
 type Stage = "idle" | "loading" | "preview" | "prompt" | "paid" | "free" | "insufficient" | "finished" | "error";
@@ -106,11 +105,12 @@ function sourceUrl(source: PlaybackSource, quality?: QualityOption) {
 }
 
 export default function WatchPlayer(props: Props) {
-  const { videoId, posterUrl, durationSec, hasTrailer, isFree, isPaidWatch, freeSec } = props;
+  const { videoId, posterUrl, durationSec, hasTrailer, isFree, isPaidWatch, freeSec, priceKobo, priceLabel } = props;
   const queryClient = useQueryClient();
 
   const [stage, setStage] = useState<Stage>("idle");
-  const [balance, setBalance] = useState(props.initialBalanceMicroMb);
+  const [balance, setBalance] = useState(props.initialBalanceKobo);
+  const [unlocked, setUnlocked] = useState(Boolean(isPaidWatch));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resumeAt, setResumeAt] = useState<number | null>(resumePositions.get(videoId) ?? null);
@@ -122,7 +122,6 @@ export default function WatchPlayer(props: Props) {
 
   const [seekBadge, setSeekBadge] = useState<null | { dir: "rewind" | "forward"; seconds: number }>(null);
   const seekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const maxPaidSec = useRef(freeSec);
   const stageRef = useRef<Stage>("idle");
   const qualityRef = useRef<QualityOption>("auto");
   const currentSourceRef = useRef<PlaybackSource | null>(null);
@@ -130,12 +129,9 @@ export default function WatchPlayer(props: Props) {
   const isFullscreen = useRef(false);
   const isPip = useRef(false);
   const pipSupported = isPictureInPictureSupported();
-  const balanceRef = useRef(props.initialBalanceMicroMb);
+  const balanceRef = useRef(props.initialBalanceKobo);
   const sessionId = useRef<string | null>(null);
   const mode = useRef<"FIRST_MINUTE" | "TRAILER" | null>(null);
-  const seq = useRef(0);
-  const played = useRef(0);
-  const heartbeatSec = useRef(15);
   const tokenExpiresAt = useRef(0);
   const pendingSeekRef = useRef<number | null>(null);
   const pendingAutoPlayRef = useRef(false);
@@ -143,15 +139,14 @@ export default function WatchPlayer(props: Props) {
   const justSeekedToRef = useRef<{ target: number; until: number } | null>(null);
   const seekFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPositionRef = useRef(0);
-  const advancingRef = useRef(false);
 
   // Keep idle balance synced with fresh watch screen data.
   useEffect(() => {
     if (stageRef.current === "idle") {
-      balanceRef.current = props.initialBalanceMicroMb;
-      setBalance(props.initialBalanceMicroMb);
+      balanceRef.current = props.initialBalanceKobo;
+      setBalance(props.initialBalanceKobo);
     }
-  }, [props.initialBalanceMicroMb]);
+  }, [props.initialBalanceKobo]);
 
   const go = useCallback((next: Stage) => {
     stageRef.current = next;
@@ -174,16 +169,16 @@ export default function WatchPlayer(props: Props) {
   }, []);
 
   const updateBalance = useCallback(
-    (newBalance: string) => {
-      balanceRef.current = newBalance;
-      setBalance(newBalance);
+    (newBalanceKobo: string) => {
+      balanceRef.current = newBalanceKobo;
+      setBalance(newBalanceKobo);
       queryClient.setQueryData<Me>(["me"], (old) => {
         if (!old) return old;
         return {
           ...old,
           storage: {
-            balanceMicroMb: newBalance,
-            label: formatStorage(newBalance),
+            balanceMicroMb: newBalanceKobo,
+            label: formatNaira(newBalanceKobo),
           },
         };
       });
@@ -207,7 +202,7 @@ export default function WatchPlayer(props: Props) {
     const dur = player.duration || durationSec || 1000;
     const target = Math.max(0, Math.min(dur, player.currentTime + seconds));
 
-    if (stageRef.current === "free") {
+    if (stageRef.current === "free" || stageRef.current === "paid") {
       player.currentTime = target;
       lastPositionRef.current = target;
       setSeekBadge({ dir: seconds > 0 ? "forward" : "rewind", seconds: Math.abs(seconds) });
@@ -230,79 +225,14 @@ export default function WatchPlayer(props: Props) {
       setSeekBadge({ dir: seconds > 0 ? "forward" : "rewind", seconds: Math.abs(seconds) });
       if (seekTimer.current) clearTimeout(seekTimer.current);
       seekTimer.current = setTimeout(() => setSeekBadge(null), 700);
-      return;
     }
-
-    if (stageRef.current === "paid") {
-      if (target <= maxPaidSec.current) {
-        player.currentTime = target;
-        lastPositionRef.current = target;
-        setSeekBadge({ dir: seconds > 0 ? "forward" : "rewind", seconds: Math.abs(seconds) });
-        if (seekTimer.current) clearTimeout(seekTimer.current);
-        seekTimer.current = setTimeout(() => setSeekBadge(null), 700);
-        return;
-      }
-
-      const id = sessionId.current;
-      if (!id || advancingRef.current) return;
-
-      setSeekBadge({ dir: seconds > 0 ? "forward" : "rewind", seconds: Math.abs(seconds) });
-      if (seekTimer.current) clearTimeout(seekTimer.current);
-      seekTimer.current = setTimeout(() => setSeekBadge(null), 700);
-
-      advancingRef.current = true;
-      try {
-        const res = await api<AdvanceResult>("/playback/advance", {
-          method: "POST",
-          body: { sessionId: id, targetSec: target },
-        });
-        if (res.state === "ok") {
-          maxPaidSec.current = Math.max(maxPaidSec.current, res.maxPaidSec);
-          updateBalance(res.balanceMicroMb);
-          player.currentTime = target;
-          lastPositionRef.current = target;
-        } else if (res.state === "insufficient") {
-          player.currentTime = res.maxPaidSec;
-          lastPositionRef.current = res.maxPaidSec;
-          player.pause();
-          exitFullscreen();
-          updateBalance(res.balanceMicroMb);
-          remember(res.maxPaidSec);
-          go("insufficient");
-        }
-      } catch {
-        player.currentTime = Math.min(player.currentTime, maxPaidSec.current);
-      } finally {
-        advancingRef.current = false;
-      }
-    }
-  }, [player, durationSec, freeSec, exitFullscreen, updateBalance, go]);
+  }, [player, durationSec, freeSec, exitFullscreen, go]);
 
   // ---- session lifecycle -----------------------------------------------------
 
   const endSession = useCallback(() => {
-    const id = sessionId.current;
-    if (!id) return;
     sessionId.current = null;
-    const rawPos = player.currentTime;
-    const positionSec =
-      typeof rawPos === "number" && Number.isFinite(rawPos) && rawPos > 0
-        ? rawPos
-        : lastPositionRef.current;
-    api("/playback/end", {
-      method: "POST",
-      body: {
-        sessionId: id,
-        ...(typeof positionSec === "number" && Number.isFinite(positionSec) && positionSec > 0 ? { positionSec } : {}),
-      },
-    })
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: ["me"] });
-        queryClient.invalidateQueries({ queryKey: ["storage"] });
-        queryClient.invalidateQueries({ queryKey: ["watch", videoId] });
-      })
-      .catch(() => {});
-  }, [player, queryClient, videoId]);
+  }, []);
 
   const endSessionRef = useRef(endSession);
   endSessionRef.current = endSession;
@@ -463,33 +393,53 @@ export default function WatchPlayer(props: Props) {
     }
   }
 
-  async function consent(at: number | null) {
-    const id = sessionId.current;
-    if (!id) return;
+  async function unlockVideo(at: number | null) {
     setBusy(true);
     try {
-      const result = await api<ConsentResult>("/playback/consent", { method: "POST", body: { sessionId: id } });
-      if (result.state === "insufficient") {
-        updateBalance(result.balanceMicroMb);
+      const id = sessionId.current;
+      if (id) {
+        const result = await api<ConsentResult>("/playback/consent", { method: "POST", body: { sessionId: id } });
+        if (result.state === "insufficient") {
+          updateBalance(result.balanceMicroMb);
+          exitFullscreen();
+          go("insufficient");
+          return;
+        }
+        if (result.state === "ok") {
+          const startPos = at ?? result.startAt;
+          updateBalance(result.balanceMicroMb);
+          setUnlocked(true);
+          sessionId.current = null;
+          remember(null);
+          queryClient.invalidateQueries({ queryKey: ["watch", videoId] });
+          go("free");
+          await playSource(result.source, startPos);
+          return;
+        }
+      }
+
+      const bought = await api<BuyResult>("/playback/buy", { method: "POST", body: { videoId } });
+      if (bought.state === "insufficient") {
+        updateBalance(bought.balanceMicroMb);
         exitFullscreen();
         go("insufficient");
         return;
       }
-      if (result.state === "ended") {
-        setError("This session timed out. Tap play to start again.");
-        go("error");
+      if (bought.state === "ok") {
+        const startPos = at ?? (mode.current === "TRAILER" ? 0 : freeSec);
+        updateBalance(bought.balanceMicroMb);
+        setUnlocked(true);
+        sessionId.current = null;
+        remember(null);
+        queryClient.invalidateQueries({ queryKey: ["watch", videoId] });
+        go("free");
+        await playSource(bought.source, startPos);
         return;
       }
-      const startPos = at ?? result.startAt;
-      heartbeatSec.current = result.heartbeatSec;
-      maxPaidSec.current = result.maxPaidSec ?? startPos;
-      updateBalance(result.balanceMicroMb);
-      seq.current = 0;
-      played.current = 0;
-      go("paid");
-      await playSource(result.source, startPos);
+      setError("Couldn't unlock this video. Try again.");
+      go("error");
     } catch {
-      setError("Couldn't continue. Check your connection and try again.");
+      setError("Couldn't complete unlock. Check your connection and try again.");
       go("error");
     } finally {
       setBusy(false);
@@ -513,11 +463,9 @@ export default function WatchPlayer(props: Props) {
       }
       sessionId.current = result.sessionId;
       mode.current = result.mode;
-      maxPaidSec.current = result.mode === "TRAILER" ? 0 : freeSec;
 
-      // Back after topping up: skip the free part and continue where they were.
       if (options.resumeFrom) {
-        await consent(options.resumeFrom);
+        await unlockVideo(options.resumeFrom);
         return;
       }
       go("preview");
@@ -535,9 +483,8 @@ export default function WatchPlayer(props: Props) {
   }
 
   async function resumeAfterTopUp() {
-    const at = (player.currentTime > 0 ? player.currentTime : lastPositionRef.current) || resumeAt || null;
-    if (sessionId.current) await consent(at);
-    else void start({ resumeFrom: at ?? undefined });
+    const at = (player.currentTime > 0 ? player.currentTime : lastPositionRef.current) || resumeAt || (mode.current === "TRAILER" ? 0 : freeSec);
+    await unlockVideo(at);
   }
 
   function remember(seconds: number | null) {
@@ -569,7 +516,7 @@ export default function WatchPlayer(props: Props) {
 
   useEventListener(player, "timeUpdate", ({ currentTime }) => {
     // Ignore stale 0:00 updates while a source replacement seek is still pending.
-    if (pendingSeekRef.current !== null || advancingRef.current) return;
+    if (pendingSeekRef.current !== null) return;
 
     // Guard against ExoPlayer occasionally resetting position back near 0:00 right after a source switch seek.
     const recentSeek = justSeekedToRef.current;
@@ -594,7 +541,7 @@ export default function WatchPlayer(props: Props) {
       lastPositionRef.current = currentTime;
     }
 
-    // Backstop for the server-side clip: stop exactly at the end of the free minute.
+    // Backstop for the server-side clip: stop exactly at the end of the 15-second free preview.
     if (stageRef.current === "preview" && mode.current === "FIRST_MINUTE" && currentTime >= freeSec - 0.25) {
       player.pause();
       try {
@@ -604,49 +551,6 @@ export default function WatchPlayer(props: Props) {
       }
       exitFullscreen();
       go("prompt");
-      return;
-    }
-
-    // Mirror web's handleSeeked: if the viewer drags the native scrubber forward past
-    // already-paid footage, charge the forward jump immediately via /playback/advance.
-    if (stageRef.current === "paid" && currentTime > maxPaidSec.current + heartbeatSec.current + 1) {
-      const id = sessionId.current;
-      if (!id) return;
-      const target = currentTime;
-      advancingRef.current = true;
-      player.pause();
-      api<AdvanceResult>("/playback/advance", {
-        method: "POST",
-        body: { sessionId: id, targetSec: target },
-      })
-        .then((res) => {
-          if (stageRef.current !== "paid") return;
-          if (res.state === "ok") {
-            maxPaidSec.current = Math.max(maxPaidSec.current, res.maxPaidSec);
-            updateBalance(res.balanceMicroMb);
-            player.currentTime = target;
-            lastPositionRef.current = target;
-            player.play();
-          } else if (res.state === "insufficient") {
-            player.currentTime = res.maxPaidSec;
-            lastPositionRef.current = res.maxPaidSec;
-            exitFullscreen();
-            updateBalance(res.balanceMicroMb);
-            remember(res.maxPaidSec);
-            go("insufficient");
-          }
-        })
-        .catch(() => {
-          try {
-            player.currentTime = maxPaidSec.current;
-            lastPositionRef.current = maxPaidSec.current;
-          } catch {
-            // ignore
-          }
-        })
-        .finally(() => {
-          advancingRef.current = false;
-        });
     }
   });
 
@@ -703,89 +607,6 @@ export default function WatchPlayer(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player]);
 
-  // ---- metering: count real playback seconds, heartbeat every block ------------
-
-  useEffect(() => {
-    if (stage !== "paid") return;
-
-    const tick = setInterval(() => {
-      // Only count NEW unwatched seconds beyond already-paid footage — rewinding never counts!
-      const freeFloor = mode.current === "TRAILER" ? 0 : freeSec;
-      if (
-        pendingSeekRef.current === null &&
-        !advancingRef.current &&
-        player.playing &&
-        player.status === "readyToPlay" &&
-        player.currentTime > freeFloor &&
-        player.currentTime > maxPaidSec.current
-      ) {
-        played.current += 1;
-      }
-    }, 1000);
-
-    const beat = setInterval(async () => {
-      // CRITICAL: NEVER send heartbeat or count storage when paused, seeking, or rewound inside already-paid footage!
-      if (pendingSeekRef.current !== null || advancingRef.current || !player.playing || player.status !== "readyToPlay") {
-        return;
-      }
-      const needToken = tokenExpiresAt.current - Date.now() < TOKEN_REFRESH_MS;
-      const pastPaid = player.currentTime > maxPaidSec.current;
-      if (!needToken && (played.current === 0 || !pastPaid)) {
-        return;
-      }
-
-      const id = sessionId.current;
-      if (!id) return;
-      const playedSec = pastPaid ? played.current : 0;
-      const pos = player.currentTime;
-      seq.current += 1;
-      try {
-        const result = await api<HeartbeatResult>("/playback/heartbeat", {
-          method: "POST",
-          body: {
-            sessionId: id,
-            seq: seq.current,
-            playedSec,
-            needToken,
-            positionSec: pos,
-            quality: qualityRef.current,
-          },
-        });
-        played.current = Math.max(0, played.current - playedSec);
-
-        if (result.state === "ok") {
-          if (result.maxPaidSec !== undefined) maxPaidSec.current = Math.max(maxPaidSec.current, result.maxPaidSec);
-          updateBalance(result.balanceMicroMb);
-          if (result.source) {
-            const refreshPos = player.currentTime > 0 ? player.currentTime : pos;
-            await playSource(result.source, refreshPos); // fresh short-lived token, resumed at exact spot
-          }
-        } else if (result.state === "insufficient") {
-          player.pause();
-          updateBalance(result.balanceMicroMb);
-          remember(player.currentTime || pos);
-          exitFullscreen();
-          go("insufficient");
-        } else {
-          // Session was settled or ended (e.g. idle timeout). Pause playback and reset to idle — NEVER auto-restart!
-          player.pause();
-          exitFullscreen();
-          sessionId.current = null;
-          remember(player.currentTime || pos);
-          go("idle");
-        }
-      } catch {
-        seq.current -= 1; // retry the same sequence number next time
-      }
-    }, heartbeatSec.current * 1000);
-
-    return () => {
-      clearInterval(tick);
-      clearInterval(beat);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage]);
-
   // ---- render ----------------------------------------------------------------
 
   const videoVisible = stage === "preview" || stage === "paid" || stage === "free" || stage === "prompt" || stage === "insufficient";
@@ -829,13 +650,15 @@ export default function WatchPlayer(props: Props) {
 
       {stage === "preview" ? (
         <View style={styles.badge} pointerEvents="none">
-          <Text style={styles.badgeText}>{mode.current === "TRAILER" ? "Trailer · free" : `Free preview · ${formatDuration(freeSec)} (no space used)`}</Text>
+          <Text style={styles.badgeText}>
+            {mode.current === "TRAILER" ? `Trailer · ${priceLabel}` : `Free preview · ${formatDuration(freeSec)} · ${priceLabel}`}
+          </Text>
         </View>
       ) : null}
 
-      {stage === "free" && isPaidWatch ? (
+      {stage === "free" && unlocked ? (
         <View style={styles.badge} pointerEvents="none">
-          <Text style={styles.badgeText}>Free rewatch</Text>
+          <Text style={styles.badgeText}>Unlocked</Text>
         </View>
       ) : null}
 
@@ -901,13 +724,13 @@ export default function WatchPlayer(props: Props) {
           <Text style={styles.hint}>
             {stage === "loading"
               ? "Loading…"
-              : isPaidWatch
-                ? `Free to rewatch · ${formatDuration(durationSec)}`
+              : unlocked
+                ? `Unlocked · ${formatDuration(durationSec)}`
                 : isFree
                   ? `Free · ${formatDuration(durationSec)}`
                   : hasTrailer
-                    ? `Trailer first · ${formatDuration(durationSec)}`
-                    : `First minute free · ${formatDuration(durationSec)}`}
+                    ? `Trailer first · ${priceLabel} · ${formatDuration(durationSec)}`
+                    : `${freeSec}s free preview · ${priceLabel} · ${formatDuration(durationSec)}`}
           </Text>
           {stage === "idle" && resumeAt && (!isFree || isPaidWatch) ? (
             <Button title={`Resume from ${formatDuration(resumeAt)}`} size="sm" onPress={() => start({ resumeFrom: resumeAt })} />
@@ -922,21 +745,33 @@ export default function WatchPlayer(props: Props) {
               <AlertCircle size={14} color="#c2490a" />
               <Text style={styles.cardBadgeText}>Free Preview Ended</Text>
             </View>
-            <Text style={styles.cardTitle}>Free minute exhausted</Text>
+            <Text style={styles.cardTitle}>Unlock full video</Text>
             <Text style={styles.cardText}>
-              {mode.current === "TRAILER" ? "You've finished the free trailer. " : "You've exhausted your free minute. "}
-              Continue watching using your storage space at {props.ratePerMinLabel}/min.
+              {mode.current === "TRAILER" ? "You've finished the free trailer. " : `Your ${freeSec}-second free preview has ended. `}
+              Unlock permanent access from your wallet for {priceLabel}.
             </Text>
             <Balance value={balance} />
             <View style={styles.cardActions}>
               <Button title="Not now" onPress={declineContinue} disabled={busy} size="sm" />
-              <Button
-                title={busy ? "Starting…" : `Continue (${props.ratePerMinLabel}/min)`}
-                variant="accent"
-                onPress={() => consent(null)}
-                loading={busy}
-                size="sm"
-              />
+              {Number(balance || 0) >= Number(priceKobo || 0) ? (
+                <Button
+                  title={busy ? "Unlocking…" : `Unlock for ${priceLabel}`}
+                  variant="accent"
+                  onPress={() => unlockVideo(null)}
+                  loading={busy}
+                  size="sm"
+                />
+              ) : (
+                <Button
+                  title={`Fund wallet (${priceLabel})`}
+                  variant="accent"
+                  size="sm"
+                  onPress={() => {
+                    remember(mode.current === "TRAILER" ? 0 : freeSec);
+                    openOnWeb("/storage");
+                  }}
+                />
+              )}
             </View>
           </View>
         </View>
@@ -945,17 +780,19 @@ export default function WatchPlayer(props: Props) {
       {stage === "insufficient" && (
         <View style={[styles.overlay, styles.dim]} accessibilityViewIsModal>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>You&apos;re out of storage</Text>
-            <Text style={styles.cardText}>Top up on nesora.org to keep watching. You&apos;ll pick up right where you stopped.</Text>
+            <Text style={styles.cardTitle}>Insufficient wallet balance</Text>
+            <Text style={styles.cardText}>
+              You need {priceLabel} to unlock this video. Fund your wallet on nesora.org and you&apos;ll pick up right where you stopped.
+            </Text>
             <Balance value={balance} />
             <View style={styles.cardActions}>
-              <Button title="I've topped up" onPress={resumeAfterTopUp} disabled={busy} size="sm" />
+              <Button title="I've funded" onPress={resumeAfterTopUp} disabled={busy} size="sm" />
               <Button
-                title="Top up on nesora.org"
+                title="Fund wallet on nesora.org"
                 variant="accent"
                 size="sm"
                 onPress={() => {
-                  remember(player.currentTime);
+                  remember(player.currentTime || (mode.current === "TRAILER" ? 0 : freeSec));
                   openOnWeb("/storage");
                 }}
               />
@@ -1008,8 +845,8 @@ export default function WatchPlayer(props: Props) {
 function Balance({ value }: { value: string }) {
   return (
     <View style={styles.balance}>
-      <HardDrive size={15} color="#c2490a" />
-      <Text style={styles.balanceText}>You have {formatStorageDetailed(value)}</Text>
+      <Wallet size={15} color="#c2490a" />
+      <Text style={styles.balanceText}>Wallet balance: {formatNaira(value)}</Text>
     </View>
   );
 }

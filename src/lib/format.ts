@@ -85,3 +85,16 @@ export function formatStorageCompact(microMb: string | number) {
   }
   return `${mb.toFixed(mb >= 100 ? 1 : 2).replace(/\.?0+$/, "")} MB`;
 }
+
+export function formatNaira(kobo: string | number | null | undefined) {
+  const value = Number(kobo ?? 0);
+  if (!Number.isFinite(value) || value <= 0) return "₦0";
+  const naira = value / 100;
+  return `₦${naira.toLocaleString("en-NG", { maximumFractionDigits: naira % 1 === 0 ? 0 : 2 })}`;
+}
+
+export function formatPrice(priceKobo: string | number | null | undefined) {
+  const value = Number(priceKobo ?? 0);
+  if (!Number.isFinite(value) || value <= 0) return "Free";
+  return formatNaira(value);
+}

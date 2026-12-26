@@ -24,6 +24,7 @@ export type Channel = { id: string; handle: string; name: string; avatarUrl: str
 export type FeedVideo = {
   id: string;
   title: string;
+  priceKobo?: string;
   durationSec: number | null;
   viewCount: number;
   publishedAt: string;
@@ -31,7 +32,7 @@ export type FeedVideo = {
   channel: Channel;
 };
 
-export type ShortCard = { id: string; title: string; viewCount: number; thumbnailUrl: string | null };
+export type ShortCard = { id: string; title: string; priceKobo?: string; viewCount: number; thumbnailUrl: string | null };
 
 export type Page<T> = { items: T[]; nextOffset: number | null };
 
@@ -44,6 +45,7 @@ export type ShortItem = ShortCard & {
   liked: boolean;
   subscribed: boolean;
   isOwn: boolean;
+  isPurchased?: boolean;
   channel: Channel;
   fullVideo: { id: string; title: string } | null;
 };
@@ -117,6 +119,8 @@ export type WatchResponse = {
     isFree: boolean;
     isPaidWatch?: boolean;
     freePreviewSec: number;
+    priceKobo?: string;
+    priceLabel?: string;
     ratePerMinLabel: string;
     pricePerHourLabel: string;
     fullCostLabel?: string;

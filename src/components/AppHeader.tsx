@@ -2,16 +2,16 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Bell, HardDrive, Search } from "lucide-react-native";
+import { Bell, Search, Wallet } from "lucide-react-native";
 import Logo from "@/components/ui/Logo";
 import { useMe } from "@/hooks/use-me";
-import { formatStorageCompact } from "@/lib/format";
+import { formatNaira } from "@/lib/format";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius } from "@/theme/colors";
 
 /**
- * Top bar like the website: logo · storage · search · notifications.
- * Tapping storage opens the Storage balance & history screen.
+ * Top bar like the website: logo · wallet balance · search · notifications.
+ * Tapping wallet opens the Wallet balance & history screen.
  */
 export default function AppHeader() {
   const { colors } = useTheme();
@@ -19,11 +19,11 @@ export default function AppHeader() {
   const router = useRouter();
   const { data: me } = useMe();
   const unread = me?.unreadNotifications ?? 0;
-  const storageText =
-    me?.storage.balanceMicroMb !== undefined
-      ? formatStorageCompact(me.storage.balanceMicroMb)
-      : me?.storage.label
-        ? me.storage.label.replace(/\s*\([^)]*\)\s*$/, "")
+  const walletText =
+    me?.storage.label && me.storage.label.startsWith("₦")
+      ? me.storage.label
+      : me?.storage.balanceMicroMb !== undefined
+        ? formatNaira(me.storage.balanceMicroMb)
         : "—";
 
   return (
@@ -35,12 +35,12 @@ export default function AppHeader() {
         <Pressable
           onPress={() => router.push("/storage")}
           accessibilityRole="button"
-          accessibilityLabel={`Storage balance ${me?.storage.label ?? ""}`}
+          accessibilityLabel={`Wallet balance ${walletText}`}
           style={({ pressed }) => [styles.pill, styles.storagePill, { backgroundColor: colors.chip, opacity: pressed ? 0.7 : 1 }]}
         >
-          <HardDrive size={14} color={colors.accent} />
+          <Wallet size={14} color={colors.accent} />
           <Text style={[styles.pillText, styles.storageText, { color: colors.text }]} numberOfLines={1} ellipsizeMode="tail">
-            {storageText}
+            {walletText}
           </Text>
         </Pressable>
         <Pressable onPress={() => router.push("/search")} style={styles.icon} accessibilityRole="button" accessibilityLabel="Search" hitSlop={4}>

@@ -38,10 +38,9 @@ export default function WatchScreen() {
           isFree={watch.data.pricing.isFree}
           isPaidWatch={watch.data.pricing.isPaidWatch}
           freeSec={watch.data.pricing.freePreviewSec}
-          ratePerMinLabel={watch.data.pricing.ratePerMinLabel}
-          pricePerHourLabel={watch.data.pricing.pricePerHourLabel}
-          fullCostLabel={watch.data.pricing.fullCostLabel}
-          initialBalanceMicroMb={watch.data.storage.balanceMicroMb}
+          priceKobo={watch.data.pricing.priceKobo ?? watch.data.video.priceKobo ?? "0"}
+          priceLabel={watch.data.pricing.priceLabel ?? watch.data.pricing.fullCostLabel ?? "Free"}
+          initialBalanceKobo={watch.data.storage.balanceMicroMb}
         />
       ) : (
         <View style={styles.playerPlaceholder}>{watch.isPending ? <ActivityIndicator color="#fff" /> : null}</View>

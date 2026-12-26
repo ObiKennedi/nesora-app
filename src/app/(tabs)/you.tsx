@@ -2,7 +2,7 @@
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Ban, Bell, ChevronRight, FileText, HardDrive, History, LifeBuoy, LogOut, Scale, Shield, Trash2 } from "lucide-react-native";
+import { Ban, Bell, ChevronRight, FileText, History, LifeBuoy, LogOut, Scale, Shield, Trash2, Wallet } from "lucide-react-native";
 import Avatar from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
@@ -76,22 +76,22 @@ export default function YouScreen() {
         </View>
       </View>
 
-      {/* Storage: shown here, bought on the website. */}
+      {/* Wallet: shown here, funded on the website. */}
       <View style={[styles.card, { backgroundColor: colors.warmBg, borderColor: colors.warmBorder }]}>
-        <Text style={[styles.label, { color: colors.muted }]}>Storage balance</Text>
+        <Text style={[styles.label, { color: colors.muted }]}>Wallet balance</Text>
         <Text style={[styles.balance, { color: colors.text }]}>{me?.storage.label ?? "—"}</Text>
         <Text style={[styles.note, { color: colors.muted }]}>
-          Long videos use storage after the free preview. Shorts are always free.
+          Fund your wallet to unlock paid videos and Shorts. Every paid video includes a 15-second free preview.
         </Text>
         <View style={styles.cardActions}>
-          <Button title="Buy storage on nesora.org" variant="accent" icon={<HardDrive size={16} color="#fff" />} onPress={() => openOnWeb("/storage")} />
+          <Button title="Fund wallet on nesora.org" variant="accent" icon={<Wallet size={16} color="#fff" />} onPress={() => openOnWeb("/storage")} />
           <Button title={isRefetching ? "Refreshing…" : "Refresh"} variant="ghost" size="sm" onPress={() => refetch()} />
         </View>
       </View>
 
       <View style={[styles.list, { borderColor: colors.border }]}>
         <Row icon={<Bell size={22} color={colors.text} />} title="Notifications" badge={unread} onPress={() => router.push("/notifications")} />
-        <Row icon={<History size={22} color={colors.text} />} title="Storage history" onPress={() => router.push("/storage")} />
+        <Row icon={<History size={22} color={colors.text} />} title="Wallet history" onPress={() => router.push("/storage")} />
         <Row icon={<Ban size={22} color={colors.text} />} title="Blocked" onPress={() => router.push("/blocked")} />
       </View>
 

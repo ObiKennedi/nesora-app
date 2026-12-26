@@ -75,7 +75,7 @@ function RootNavigator() {
                 headerTintColor: colors.text,
                 headerShadowVisible: false,
                 headerBackButtonDisplayMode: "minimal",
-                title: { search: "", notifications: "Notifications", storage: "Storage", blocked: "Blocked" }[name as string] ?? "",
+                title: { search: "", notifications: "Notifications", storage: "Wallet", blocked: "Blocked" }[name as string] ?? "",
               }}
             />
           ))}

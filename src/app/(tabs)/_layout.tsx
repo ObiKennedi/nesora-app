@@ -46,15 +46,15 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="buy"
         options={{
-          title: "Buy storage",
+          title: "Fund wallet",
           tabBarLabel: () => null,
-          // Not a screen: storage is bought on the website (no app-store billing).
+          // Not a screen: wallet is funded on the website (no app-store billing).
           tabBarButton: () => (
             <View style={styles.plusWrap}>
               <Pressable
                 onPress={() => openOnWeb("/storage")}
                 accessibilityRole="button"
-                accessibilityLabel="Buy storage on nesora.org"
+                accessibilityLabel="Fund wallet on nesora.org"
                 style={({ pressed }) => [styles.plus, { backgroundColor: colors.chip, opacity: pressed ? 0.7 : 1 }]}
               >
                 <Plus size={26} color={colors.text} />

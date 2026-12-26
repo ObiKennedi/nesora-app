@@ -2,7 +2,7 @@
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { HardDrive } from "lucide-react-native";
+import { Wallet } from "lucide-react-native";
 import Button from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { openOnWeb } from "@/lib/handoff";
@@ -26,21 +26,21 @@ export default function StorageScreen() {
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={colors.muted} />}
     >
       <View style={[styles.card, { backgroundColor: colors.warmBg, borderColor: colors.warmBorder }]}>
-        <Text style={[styles.label, { color: colors.muted }]}>Your balance</Text>
+        <Text style={[styles.label, { color: colors.muted }]}>Wallet balance</Text>
         <Text style={[styles.balance, { color: colors.text }]}>{data?.label ?? "—"}</Text>
         <Text style={[styles.note, { color: colors.muted }]}>
-          Storage pays for long videos as you watch. Every video&apos;s first minute is free, and Shorts are always free.
+          Fund your wallet to unlock paid videos and Shorts. Every paid video includes a 15-second free preview and permanent access once unlocked.
         </Text>
-        <Button title="Buy storage on nesora.org" variant="accent" icon={<HardDrive size={16} color="#fff" />} onPress={() => openOnWeb("/storage")} style={styles.buy} />
+        <Button title="Fund wallet on nesora.org" variant="accent" icon={<Wallet size={16} color="#fff" />} onPress={() => openOnWeb("/storage")} style={styles.buy} />
       </View>
 
       {query.isPending ? <ActivityIndicator color={colors.muted} style={{ marginTop: 32 }} /> : null}
 
       {data ? (
         <>
-          <Text style={[styles.heading, { color: colors.text }]}>Storage used</Text>
+          <Text style={[styles.heading, { color: colors.text }]}>Unlocked videos</Text>
           {data.spending.length === 0 ? (
-            <Text style={[styles.empty, { color: colors.muted }]}>Nothing yet. Storage is only used when you keep watching after a free preview.</Text>
+            <Text style={[styles.empty, { color: colors.muted }]}>No unlocked videos yet. Paid videos you purchase will appear here.</Text>
           ) : (
             data.spending.map((s) => (
               <Pressable
@@ -55,7 +55,6 @@ export default function StorageScreen() {
                   </Text>
                   <Text style={[styles.rowMeta, { color: colors.muted }]} numberOfLines={1}>
                     {s.video ? `${s.video.channel} · ` : ""}
-                    {s.minutes ? `${s.minutes} min watched · ` : ""}
                     {date(s.date)}
                   </Text>
                 </View>
@@ -64,14 +63,14 @@ export default function StorageScreen() {
             ))
           )}
 
-          <Text style={[styles.heading, { color: colors.text }]}>Purchases</Text>
+          <Text style={[styles.heading, { color: colors.text }]}>Wallet top-ups</Text>
           {data.purchases.length === 0 ? (
-            <Text style={[styles.empty, { color: colors.muted }]}>No purchases yet.</Text>
+            <Text style={[styles.empty, { color: colors.muted }]}>No top-ups yet.</Text>
           ) : (
             data.purchases.map((p) => (
               <View key={p.id} style={[styles.row, { borderBottomColor: colors.border }]}>
                 <View style={styles.rowMain}>
-                  <Text style={[styles.rowTitle, { color: colors.text }]}>{p.storage}</Text>
+                  <Text style={[styles.rowTitle, { color: colors.text }]}>Wallet funding</Text>
                   <Text style={[styles.rowMeta, { color: colors.muted }]}>{date(p.date)}</Text>
                 </View>
                 <View style={styles.end}>
