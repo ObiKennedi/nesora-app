@@ -2,17 +2,16 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Bell, HardDrive, Plus, Search } from "lucide-react-native";
+import { Bell, HardDrive, Search } from "lucide-react-native";
 import Logo from "@/components/ui/Logo";
 import { useMe } from "@/hooks/use-me";
 import { formatStorageCompact } from "@/lib/format";
-import { openOnWeb } from "@/lib/handoff";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radius } from "@/theme/colors";
 
 /**
- * Top bar like the website: logo · + Create · storage · search · notifications.
- * Create opens the Creator Studio on the website; the balance opens Buy storage.
+ * Top bar like the website: logo · storage · search · notifications.
+ * Tapping storage opens the Storage balance & history screen.
  */
 export default function AppHeader() {
   const { colors } = useTheme();
@@ -33,17 +32,6 @@ export default function AppHeader() {
         <Logo />
       </View>
       <View style={styles.end}>
-        <Pressable
-          onPress={() => openOnWeb(me?.user.channel ? "/studio" : "/studio/new")}
-          accessibilityRole="button"
-          accessibilityLabel="Create — opens Nesora Studio on the website"
-          style={({ pressed }) => [styles.pill, styles.createPill, { backgroundColor: colors.chip, opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Plus size={16} color={colors.text} />
-          <Text style={[styles.pillText, { color: colors.text }]} numberOfLines={1}>
-            Create
-          </Text>
-        </Pressable>
         <Pressable
           onPress={() => router.push("/storage")}
           accessibilityRole="button"
@@ -81,12 +69,11 @@ const styles = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, paddingLeft: 12, paddingRight: 6, paddingBottom: 8 },
   logoWrap: { flexShrink: 0 },
   end: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4 },
-  pill: { flexDirection: "row", alignItems: "center", gap: 4, height: 30, paddingHorizontal: 8, borderRadius: radius.pill },
-  createPill: { flexShrink: 0 },
-  storagePill: { flexShrink: 1, minWidth: 0, maxWidth: 108 },
-  pillText: { fontSize: 12, fontWeight: "600" },
+  pill: { flexDirection: "row", alignItems: "center", gap: 5, height: 32, paddingHorizontal: 10, borderRadius: radius.pill },
+  storagePill: { flexShrink: 1, minWidth: 0, maxWidth: 140 },
+  pillText: { fontSize: 13, fontWeight: "600" },
   storageText: { flexShrink: 1 },
-  icon: { width: 34, height: 34, flexShrink: 0, alignItems: "center", justifyContent: "center" },
+  icon: { width: 36, height: 36, flexShrink: 0, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", top: 2, right: 0, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: "#cc0000", borderWidth: 2, alignItems: "center", justifyContent: "center" },
   badgeText: { color: "#fff", fontSize: 10, fontWeight: "700" },
 });

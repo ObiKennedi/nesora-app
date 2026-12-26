@@ -1,8 +1,8 @@
 // File: nesora-app/src/app/(tabs)/you.tsx
-import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Ban, Bell, ChevronRight, Clapperboard, FileText, HardDrive, History, LifeBuoy, LogOut, Scale, Share2, Shield, Trash2, User } from "lucide-react-native";
+import { Ban, Bell, ChevronRight, FileText, HardDrive, History, LifeBuoy, LogOut, Scale, Shield, Trash2 } from "lucide-react-native";
 import Avatar from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import VerifiedBadge from "@/components/ui/VerifiedBadge";
@@ -56,21 +56,6 @@ export default function YouScreen() {
     );
   }
 
-  async function shareOwnProfile() {
-    const ch = me?.user.channel;
-    if (!ch) return;
-    const url = `https://nesora.org/@${ch.handle}`;
-    try {
-      await Share.share({
-        title: `${ch.name} (@${ch.handle}) on Nesora`,
-        message: `${ch.name} on Nesora: ${url}`,
-        url,
-      });
-    } catch {
-      // cancelled
-    }
-  }
-
   return (
     <ScrollView
       style={{ backgroundColor: colors.bg }}
@@ -83,32 +68,13 @@ export default function YouScreen() {
             <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
               {me?.user.name ?? " "}
             </Text>
-            {me?.user.isVerified || me?.user.channel?.isVerified ? <VerifiedBadge size={18} /> : null}
+            {me?.user.isVerified ? <VerifiedBadge size={18} /> : null}
           </View>
           <Text style={[styles.email, { color: colors.muted }]} numberOfLines={1}>
-            {me?.user.channel ? `@${me.user.channel.handle} · ` : ""}
             {me?.user.email ?? " "}
           </Text>
         </View>
       </View>
-
-      {me?.user.channel ? (
-        <View style={styles.cardActions}>
-          <Button
-            title="View channel"
-            size="sm"
-            icon={<User size={15} color={colors.text} />}
-            onPress={() => router.push({ pathname: "/channel/[handle]", params: { handle: me.user.channel!.handle } })}
-          />
-          <Button
-            title="Share profile"
-            size="sm"
-            variant="primary"
-            icon={<Share2 size={15} color={colors.inverseText} />}
-            onPress={shareOwnProfile}
-          />
-        </View>
-      ) : null}
 
       {/* Storage: shown here, bought on the website. */}
       <View style={[styles.card, { backgroundColor: colors.warmBg, borderColor: colors.warmBorder }]}>
@@ -127,18 +93,6 @@ export default function YouScreen() {
         <Row icon={<Bell size={22} color={colors.text} />} title="Notifications" badge={unread} onPress={() => router.push("/notifications")} />
         <Row icon={<History size={22} color={colors.text} />} title="Storage history" onPress={() => router.push("/storage")} />
         <Row icon={<Ban size={22} color={colors.text} />} title="Blocked" onPress={() => router.push("/blocked")} />
-        <Pressable
-          onPress={() => openOnWeb(me?.user.channel ? "/studio" : "/studio/new")}
-          style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
-          accessibilityRole="button"
-        >
-          <Clapperboard size={22} color={colors.text} />
-          <View style={styles.rowText}>
-            <Text style={[styles.rowTitle, { color: colors.text }]}>{me?.user.channel ? "Nesora Studio" : "Become a creator"}</Text>
-            <Text style={[styles.rowSub, { color: colors.muted }]}>Upload and manage videos on the website</Text>
-          </View>
-          <ChevronRight size={20} color={colors.muted} />
-        </Pressable>
       </View>
 
       <View style={styles.section}>

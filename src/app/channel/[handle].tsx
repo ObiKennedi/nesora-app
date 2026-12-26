@@ -15,7 +15,6 @@ import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useContentMenu } from "@/hooks/use-content-menu";
 import { api, ApiError } from "@/lib/api";
 import { formatCount } from "@/lib/format";
-import { openOnWeb } from "@/lib/handoff";
 import type { ChannelPage, ChannelResponse } from "@/lib/types";
 import { useTheme } from "@/theme/ThemeProvider";
 
@@ -96,8 +95,7 @@ export default function ChannelScreen() {
           channel && !channel.blocked && tab === "videos" ? (
             <EmptyState
               title="No videos yet"
-              text={channel.isOwn ? "Upload your first video from Nesora Studio on the website." : "This channel hasn't posted any videos yet."}
-              action={channel.isOwn ? { label: "Open Studio", onPress: () => openOnWeb("/studio") } : undefined}
+              text="No videos have been posted yet."
             />
           ) : undefined
         }
@@ -162,13 +160,11 @@ function ChannelHeader({ channel }: { channel: ChannelPage }) {
         </Text>
       ) : null}
       <View style={styles.actions}>
-        {channel.isOwn ? (
-          <Button title="Manage on the website" onPress={() => openOnWeb("/studio")} />
-        ) : channel.blocked ? (
+        {channel.blocked ? (
           <Button title="Unblock" onPress={unblock} />
-        ) : (
+        ) : !channel.isOwn ? (
           <SubscribeButton channelId={channel.id} initialSubscribed={channel.subscribed} />
-        )}
+        ) : null}
         {!channel.blocked ? (
           <Pressable
             onPress={shareChannel}
