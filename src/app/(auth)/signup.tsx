@@ -42,12 +42,14 @@ export default function SignupScreen() {
   const passwordRef = useRef<TextInputInstance>(null);
 
   function validateAgeForGoogle(): boolean {
-    if (dob.trim()) {
-      const age = computeAge(dob);
-      if (age !== null && age < 18) {
-        setError("Registration blocked: you must be at least 18 years old to register on BumCAST.");
-        return false;
-      }
+    const age = computeAge(dob);
+    if (age === null) {
+      setError("Enter your date of birth as YYYY-MM-DD (18+ required) before continuing with Google.");
+      return false;
+    }
+    if (age < 18) {
+      setError("Registration blocked: you must be at least 18 years old to register on BumCAST.");
+      return false;
     }
     if (!ageConfirmed) {
       setError("Please confirm that you are 18 or older before continuing with Google.");
