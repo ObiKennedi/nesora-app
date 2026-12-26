@@ -1,18 +1,13 @@
 // File: nesora-app/src/app/(tabs)/_layout.tsx
 import { Pressable, StyleSheet, View } from "react-native";
 import { Tabs } from "expo-router/tabs";
-import { House, Plus, SquarePlay, Zap } from "lucide-react-native";
-import Avatar from "@/components/ui/Avatar";
-import { useMe } from "@/hooks/use-me";
-import { usePush } from "@/hooks/use-push";
+import { House, Plus, Settings, Zap } from "lucide-react-native";
 import { openOnWeb } from "@/lib/handoff";
 import { useTheme } from "@/theme/ThemeProvider";
 
-// Home · Shorts · + (buy storage on the website) · Subscriptions · You — same as the website.
+// Home · Shorts · + (fund wallet on the website) · Account — same as the website.
 export default function TabsLayout() {
   const { colors, scheme } = useTheme();
-  const { data: me } = useMe();
-  usePush(); // upload alerts for subscribed channels
 
   return (
     <Tabs
@@ -37,7 +32,6 @@ export default function TabsLayout() {
         options={{
           title: "Shorts",
           tabBarIcon: ({ focused, color }) => <Zap size={24} color={color} strokeWidth={focused ? 2.4 : 1.8} />,
-          // Shorts is full-screen black, like the website.
           tabBarStyle: { backgroundColor: scheme === "dark" ? colors.bg : "#0f0f0f", borderTopColor: "#272727" },
           tabBarActiveTintColor: "#ffffff",
           tabBarInactiveTintColor: "#ffffff",
@@ -48,7 +42,6 @@ export default function TabsLayout() {
         options={{
           title: "Fund wallet",
           tabBarLabel: () => null,
-          // Not a screen: wallet is funded on the website (no app-store billing).
           tabBarButton: () => (
             <View style={styles.plusWrap}>
               <Pressable
@@ -66,19 +59,14 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="subscriptions"
         options={{
-          title: "Subscriptions",
-          tabBarIcon: ({ focused, color }) => <SquarePlay size={24} color={color} strokeWidth={focused ? 2.4 : 1.8} />,
+          href: null,
         }}
       />
       <Tabs.Screen
         name="you"
         options={{
-          title: "You",
-          tabBarIcon: ({ focused }) => (
-            <View style={[styles.avatarRing, { borderColor: focused ? colors.text : "transparent" }]}>
-              <Avatar name={me?.user.name} uri={me?.user.image} size={24} />
-            </View>
-          ),
+          title: "Account",
+          tabBarIcon: ({ focused, color }) => <Settings size={23} color={color} strokeWidth={focused ? 2.4 : 1.8} />,
         }}
       />
     </Tabs>
@@ -88,5 +76,4 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   plusWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
   plus: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  avatarRing: { borderWidth: 1.5, borderRadius: 14, padding: 1 },
 });

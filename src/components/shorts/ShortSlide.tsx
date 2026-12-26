@@ -1,22 +1,16 @@
 // File: nesora-app/src/components/shorts/ShortSlide.tsx
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Dimensions, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Dimensions, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { useEvent } from "expo";
 import { useRouter } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { AlertCircle, EllipsisVertical, Lock, MessageSquareText, Play, RotateCcw, RotateCw, Share2, ThumbsUp, Volume2, VolumeX } from "lucide-react-native";
+import { AlertCircle, Lock, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide-react-native";
 import { useQueryClient } from "@tanstack/react-query";
-import CommentsSheet from "@/components/comments/CommentsSheet";
-import SubscribeButton from "@/components/feed/SubscribeButton";
-import Avatar from "@/components/ui/Avatar";
-import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import Button from "@/components/ui/Button";
-import { useContentMenu } from "@/hooks/use-content-menu";
 import { api } from "@/lib/api";
-import { API_URL } from "@/lib/config";
-import { formatCount, formatNaira, formatPrice } from "@/lib/format";
+import { formatNaira, formatPrice } from "@/lib/format";
 import { openOnWeb } from "@/lib/handoff";
 import { publicStream } from "@/lib/mux";
 import type { BuyResult, Me, ShortItem } from "@/lib/types";
@@ -445,30 +439,6 @@ function ShortScrubber({
 function ShortOverlay({ short, muted, onToggleMute }: { short: ShortItem; muted: boolean; onToggleMute: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [liked, setLiked] = useState(short.liked);
-  const [likeCount, setLikeCount] = useState(short.likeCount);
-  const [commentCount, setCommentCount] = useState(short.commentCount);
-  const [commentsOpen, setCommentsOpen] = useState(false);
-  const menu = useContentMenu({
-    report: { target: "VIDEO", id: short.id },
-    block: short.isOwn ? undefined : { kind: "channel", id: short.channel.id, name: short.channel.name },
-  });
-
-  async function toggleLike() {
-    const next = !liked;
-    setLiked(next);
-    setLikeCount((c) => Math.max(0, c + (next ? 1 : -1)));
-    try {
-      const result = await api<{ liked: boolean; likeCount: number }>(`/videos/${short.id}/like`, { method: "POST" });
-      setLiked(result.liked);
-      setLikeCount(result.likeCount);
-    } catch {
-      setLiked(!next);
-      setLikeCount((c) => Math.max(0, c + (next ? -1 : 1)));
-    }
-  }
-
-  const openChannel = () => router.push({ pathname: "/channel/[handle]", params: { handle: short.channel.handle } });
 
   return (
     <>
@@ -477,17 +447,6 @@ function ShortOverlay({ short, muted, onToggleMute }: { short: ShortItem; muted:
       </Pressable>
 
       <View style={[styles.info, { bottom: insets.bottom + 16 }]}>
-        <View style={styles.channel}>
-          <Pressable onPress={openChannel} style={styles.channelLink} accessibilityRole="button">
-            <Avatar name={short.channel.name} uri={short.channel.avatarUrl} size={32} />
-            <Text style={styles.handle} numberOfLines={1}>
-              @{short.channel.handle}
-            </Text>
-            {short.channel.isVerified ? <VerifiedBadge size={14} /> : null}
-          </Pressable>
-          <SubscribeButton channelId={short.channel.id} initialSubscribed={short.subscribed} isOwn={short.isOwn} size="sm" />
-        </View>
-
         <Text style={styles.title} numberOfLines={2}>
           {short.title}
         </Text>
@@ -505,29 +464,7 @@ function ShortOverlay({ short, muted, onToggleMute }: { short: ShortItem; muted:
           </Pressable>
         ) : null}
       </View>
-
-      <View style={[styles.actions, { bottom: insets.bottom + 16 }]}>
-        <Action
-          icon={<ThumbsUp size={24} color={liked ? "#00bf62" : "#fff"} fill={liked ? "#00bf62" : "transparent"} />}
-          label={likeCount ? formatCount(likeCount) : "Like"}
-          onPress={toggleLike}
-        />
-        <Action icon={<MessageSquareText size={24} color="#fff" />} label={commentCount ? formatCount(commentCount) : "Comment"} onPress={() => setCommentsOpen(true)} />
-        <Action icon={<Share2 size={24} color="#fff" />} label="Share" onPress={() => Share.share({ message: `${short.title} ${API_URL}/shorts/${short.id}` }).catch(() => {})} />
-        <Action icon={<EllipsisVertical size={24} color="#fff" />} label="" onPress={menu.open} />
-      </View>
-
-      <CommentsSheet videoId={short.id} visible={commentsOpen} onClose={() => setCommentsOpen(false)} onCountChange={setCommentCount} />
     </>
-  );
-}
-
-function Action({ icon, label, onPress }: { icon: React.ReactNode; label: string; onPress: () => void }) {
-  return (
-    <Pressable style={styles.action} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}>
-      <View style={styles.actionIcon}>{icon}</View>
-      <Text style={styles.actionLabel}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -607,8 +544,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "rgba(245, 158, 11, 0.15)",
-    borderColor: "rgba(245, 158, 11, 0.3)",
+    backgroundColor: "rgba(0, 191, 98, 0.15)",
+    borderColor: "rgba(0, 191, 98, 0.35)",
     borderWidth: 1,
     paddingVertical: 4,
     paddingHorizontal: 10,
@@ -670,7 +607,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   mute: { position: "absolute", top: 12, right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.35)", alignItems: "center", justifyContent: "center" },
-  info: { position: "absolute", left: 12, right: 84, bottom: 16, gap: 8 },
+  info: { position: "absolute", left: 16, right: 16, bottom: 16, gap: 8 },
   channel: { flexDirection: "row", alignItems: "center", gap: 10 },
   channelLink: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   handle: { color: "#fff", fontWeight: "700", fontSize: 15, flexShrink: 1, ...shadow },

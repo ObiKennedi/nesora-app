@@ -2,13 +2,10 @@
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Ban, Bell, ChevronRight, FileText, History, LifeBuoy, LogOut, Scale, Shield, Trash2, Wallet } from "lucide-react-native";
-import Avatar from "@/components/ui/Avatar";
+import { ChevronRight, FileText, History, LifeBuoy, LogOut, Scale, Shield, Trash2, Wallet } from "lucide-react-native";
 import Button from "@/components/ui/Button";
-import VerifiedBadge from "@/components/ui/VerifiedBadge";
 import { useMe } from "@/hooks/use-me";
 import { api, ApiError } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
 import { openOnWeb } from "@/lib/handoff";
 import { signOut as doSignOut } from "@/lib/sign-out";
 import { useTheme, type ThemePreference } from "@/theme/ThemeProvider";
@@ -25,7 +22,6 @@ export default function YouScreen() {
   const insets = useSafeAreaInsets();
   const { data: me, refetch, isRefetching } = useMe();
   const router = useRouter();
-  const unread = me?.unreadNotifications ?? 0;
 
   function signOut() {
     Alert.alert("Sign out?", undefined, [
@@ -37,7 +33,7 @@ export default function YouScreen() {
   function deleteAccount() {
     Alert.alert(
       "Delete your account?",
-      "This permanently deletes your BumCAST account, your comments and any storage left in your balance. It can't be undone.",
+      "This permanently deletes your BumCAST account and any wallet balance left on it. It can't be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -61,21 +57,6 @@ export default function YouScreen() {
       style={{ backgroundColor: colors.bg }}
       contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}
     >
-      <View style={styles.header}>
-        <Avatar name={me?.user.name} uri={me?.user.image} size={64} />
-        <View style={styles.headerText}>
-          <View style={styles.nameRow}>
-            <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-              {me?.user.name ?? " "}
-            </Text>
-            {me?.user.isVerified ? <VerifiedBadge size={18} /> : null}
-          </View>
-          <Text style={[styles.email, { color: colors.muted }]} numberOfLines={1}>
-            {me?.user.email ?? " "}
-          </Text>
-        </View>
-      </View>
-
       {/* Wallet: shown here, funded on the website. */}
       <View style={[styles.card, { backgroundColor: colors.warmBg, borderColor: colors.warmBorder }]}>
         <Text style={[styles.label, { color: colors.muted }]}>Wallet balance</Text>
@@ -90,9 +71,7 @@ export default function YouScreen() {
       </View>
 
       <View style={[styles.list, { borderColor: colors.border }]}>
-        <Row icon={<Bell size={22} color={colors.text} />} title="Notifications" badge={unread} onPress={() => router.push("/notifications")} />
         <Row icon={<History size={22} color={colors.text} />} title="Wallet history" onPress={() => router.push("/storage")} />
-        <Row icon={<Ban size={22} color={colors.text} />} title="Blocked" onPress={() => router.push("/blocked")} />
       </View>
 
       <View style={styles.section}>
@@ -186,31 +165,19 @@ export default function YouScreen() {
   );
 }
 
-function Row({ icon, title, badge, onPress }: { icon: React.ReactNode; title: string; badge?: number; onPress: () => void }) {
+function Row({ icon, title, onPress }: { icon: React.ReactNode; title: string; onPress: () => void }) {
   const { colors } = useTheme();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]} accessibilityRole="button">
       {icon}
       <Text style={[styles.rowTitle, styles.rowText, { color: colors.text }]}>{title}</Text>
-      {badge ? (
-        <View style={[styles.count, { backgroundColor: colors.accentStrong }]}>
-          <Text style={styles.countText}>{badge > 99 ? "99+" : badge}</Text>
-        </View>
-      ) : null}
       <ChevronRight size={20} color={colors.muted} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
-  countText: { color: "#fff", fontSize: 12, fontWeight: "700" },
   page: { padding: 16, gap: 20, paddingBottom: 40 },
-  header: { flexDirection: "row", alignItems: "center", gap: 14 },
-  headerText: { flex: 1, gap: 2 },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  name: { fontSize: 22, fontWeight: "700", flexShrink: 1 },
-  email: { fontSize: 14 },
   card: { padding: 16, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
   label: { fontSize: 13 },
   balance: { fontSize: 30, fontWeight: "800", letterSpacing: -0.5 },
@@ -225,6 +192,4 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 16, fontWeight: "700" },
   segmented: { flexDirection: "row", borderRadius: radius.pill, padding: 4 },
   segment: { flex: 1, height: 36, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
-  signOut: { marginTop: 4 },
-  delete: { fontSize: 13, textDecorationLine: "underline" },
 });

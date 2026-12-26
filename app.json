@@ -79,12 +79,6 @@
           "supportsBackgroundPlayback": true,
           "supportsPictureInPicture": true
         }
-      ],
-      [
-        "expo-notifications",
-        {
-          "color": "#00bf62"
-        }
       ]
     ],
     "experiments": {

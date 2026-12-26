@@ -3,7 +3,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { Zap } from "lucide-react-native";
-import { formatPrice, formatViews } from "@/lib/format";
+import { formatPrice } from "@/lib/format";
 import type { ShortCard } from "@/lib/types";
 import { useTheme } from "@/theme/ThemeProvider";
 
@@ -42,7 +42,6 @@ export default function ShortsShelf({ shorts, title = "Shorts" }: { shorts: Shor
               <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={2}>
                 {item.title}
               </Text>
-              <Text style={[styles.meta, { color: colors.muted }]}>{formatViews(item.viewCount)}</Text>
             </Pressable>
           );
         }}
@@ -62,5 +61,4 @@ const styles = StyleSheet.create({
   priceTagPaid: { backgroundColor: "#00bf62" },
   priceTagText: { color: "#fff", fontSize: 11, fontWeight: "700" },
   cardTitle: { fontSize: 14, fontWeight: "600", marginTop: 4 },
-  meta: { fontSize: 12 },
 });

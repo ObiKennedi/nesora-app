@@ -31,7 +31,7 @@ export default function WatchScreen() {
           key={id}
           videoId={id}
           title={watch.data.video.title}
-          channelName={watch.data.video.channel.name}
+          channelName="BumCAST"
           posterUrl={watch.data.video.thumbnailUrl}
           durationSec={watch.data.video.durationSec}
           hasTrailer={watch.data.video.hasTrailer}
